@@ -8,6 +8,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 @RestController
 @RequestMapping("/api/providers")
@@ -47,6 +51,32 @@ public class ProviderController {
                 .map(this::toResponse)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No profile yet"));
     }
+
+    @GetMapping
+        public PageResponse<ProfileResponse> search(
+        @RequestParam(required = false) Trade trade,
+        @RequestParam(required = false) String area,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "10") int size) {
+
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), 50);
+        String areaFilter = area == null ? "" : area.trim();
+
+        Pageable pageable = PageRequest.of(safePage, safeSize,
+            Sort.by(Sort.Order.desc("verified"), Sort.Order.desc("id")));
+
+        Page<ProviderProfile> result = (trade == null)
+            ? profiles.findByAreaContainingIgnoreCase(areaFilter, pageable)
+            : profiles.findByTradeAndAreaContainingIgnoreCase(trade, areaFilter, pageable);
+
+        return new PageResponse<>(
+            result.getContent().stream().map(this::toResponse).toList(),
+            result.getNumber(),
+            result.getSize(),
+            result.getTotalElements(),
+            result.getTotalPages());
+}
 
     @GetMapping("/{id}")
     public ProfileResponse getById(@PathVariable Long id) {

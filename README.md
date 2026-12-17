@@ -6,8 +6,8 @@ A home services marketplace for South Africa that connects customers with verifi
 - [x] Sign up and log in (customer / provider)
 - [x] Provider profile
 - [x] Customer posts a job
-- [ ] Search providers by trade and location
-- [ ] Booking request and accept/decline
+- [x] Search providers by trade and location
+- [] Booking request and accept/decline
 
 ## Status
 In development
