@@ -5,6 +5,8 @@ import io.reflectoring.demo.user.User;
 import jakarta.persistence.*;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "jobs")
@@ -38,6 +40,11 @@ public class Job {
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "job_photos", joinColumns = @JoinColumn(name = "job_id"))
+    @Column(name = "filename", nullable = false)
+    private List<String> photos = new ArrayList<>();
+
     public Long getId() { return id; }
     public User getCustomer() { return customer; }
     public void setCustomer(User customer) { this.customer = customer; }
@@ -52,4 +59,5 @@ public class Job {
     public JobStatus getStatus() { return status; }
     public void setStatus(JobStatus status) { this.status = status; }
     public Instant getCreatedAt() { return createdAt; }
+    public List<String> getPhotos() { return photos; }
 }

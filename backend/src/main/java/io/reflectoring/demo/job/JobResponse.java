@@ -3,6 +3,7 @@ package io.reflectoring.demo.job;
 import io.reflectoring.demo.provider.Trade;
 
 import java.time.Instant;
+import java.util.List;
 
 public record JobResponse(
         Long id,
@@ -12,5 +13,6 @@ public record JobResponse(
         String description,
         String area,
         JobStatus status,
-        Instant createdAt) {
+        Instant createdAt,
+        List<String> photoUrls) {
 }

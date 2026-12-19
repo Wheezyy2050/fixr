@@ -47,6 +47,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/jobs").hasRole("CUSTOMER")
                 .requestMatchers("/api/jobs/mine").hasRole("CUSTOMER")
                 .requestMatchers(HttpMethod.PATCH, "/api/bookings/*/accept", "/api/bookings/*/decline").hasRole("PROVIDER")
+                .requestMatchers(HttpMethod.GET, "/api/images/**").permitAll()
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/api/verification/**").hasRole("PROVIDER")
+                .requestMatchers(HttpMethod.POST, "/api/jobs/*/photos").hasRole("CUSTOMER")
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth -> oauth
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));

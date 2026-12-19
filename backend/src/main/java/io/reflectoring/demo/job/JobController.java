@@ -1,12 +1,15 @@
 package io.reflectoring.demo.job;
 
+import io.reflectoring.demo.storage.FileStorageService;
 import io.reflectoring.demo.user.User;
 import io.reflectoring.demo.user.UserRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -15,12 +18,16 @@ import java.util.List;
 @RequestMapping("/api/jobs")
 public class JobController {
 
+    private static final int MAX_PHOTOS = 4;
+
     private final JobRepository jobs;
     private final UserRepository users;
+    private final FileStorageService storage;
 
-    public JobController(JobRepository jobs, UserRepository users) {
+    public JobController(JobRepository jobs, UserRepository users, FileStorageService storage) {
         this.jobs = jobs;
         this.users = users;
+        this.storage = storage;
     }
 
     @PostMapping
@@ -33,6 +40,31 @@ public class JobController {
         job.setTitle(request.title().trim());
         job.setDescription(request.description().trim());
         job.setArea(request.area().trim());
+        return toResponse(jobs.save(job));
+    }
+
+    @PostMapping(value = "/{id}/photos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public JobResponse addPhotos(@AuthenticationPrincipal Jwt jwt,
+                                 @PathVariable Long id,
+                                 @RequestParam("files") List<MultipartFile> files) {
+        User me = currentUser(jwt);
+        Job job = jobs.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
+
+        if (!job.getCustomer().getId().equals(me.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your job");
+        }
+        if (job.getStatus() != JobStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Job is not open");
+        }
+        if (files.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No photos sent");
+        }
+        if (job.getPhotos().size() + files.size() > MAX_PHOTOS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A job can have at most 4 photos");
+        }
+
+        job.getPhotos().addAll(storage.storeAll(files));
         return toResponse(jobs.save(job));
     }
 
@@ -65,6 +97,7 @@ public class JobController {
                 j.getDescription(),
                 j.getArea(),
                 j.getStatus(),
-                j.getCreatedAt());
+                j.getCreatedAt(),
+                j.getPhotos().stream().map(name -> "/api/images/" + name).toList());
     }
 }
