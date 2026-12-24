@@ -1,0 +1,11 @@
+.vscode/
+uploads/
+private-uploads/
+
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+target/
+*.log

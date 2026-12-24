@@ -1,0 +1,24 @@
+---
+name: fixr-ui
+description: Enforce Fixr's Charcoal and Safety Amber design system, Barlow typography, accessibility rules, and anti-slop ban list whenever editing frontend UI, CSS, layout, or React components.
+---
+
+## Palette and Surfaces
+- Canvas: `#F5F5F4` (warm concrete)
+- Cards and inputs: `#FFFFFF` with `1px solid #E7E5E4` hairline borders (`#D6D3D1` on input rest state; subtle elevation only on modals and popovers)
+- Primary ink and dark panels: `#111111` / `#1C1917`; secondary text: `#57534E`
+- Safety Amber: `#F59E0B` on `#111111` dark surfaces and as the single primary CTA fill (`#111111` bold ink, hover `#D97706`). Use `#B45309` (hover `#92400E`) for amber text, links, and focus states on light surfaces so WCAG AA contrast passes (never white text on `#F59E0B` or `#F59E0B` text on light backgrounds). Soft tint: `#FEF3C7` background with `#92400E` text.
+- Green (`#16A34A`): reserve strictly for `Online` availability status and the provider "action needed" `ActionDot` / badge on matching-trade `OPEN` jobs and actionable `Requests`. Keep other-trade browse-only jobs muted with no green dot.
+
+## Typography and Layout
+- Self-hosted fonts via `@fontsource` (no Google Fonts CDN or external image URLs): `Barlow` (400/500/600/700) for body, forms, buttons, and cards; `Barlow Condensed` (600/700) for display headings, **Fixr** wordmark, and stat numbers.
+- Use `font-variant-numeric: tabular-nums` on prices, counts, and PINs.
+- Minimum `48px` touch targets, visible keyboard focus rings, Lucide icons, clean right-padding on every `<select>` chevron, and `0px` horizontal overflow at `360px` and `1280px`.
+- Respect `prefers-reduced-motion` on animations and splash transitions.
+
+## Ban List
+- No emerald, teal, purple, or neon gradients anywhere in the UI shell.
+- No background grids, dot-matrix patterns, mesh gradients, glowing blurs, or ambient orbs.
+- No concentric rings, wireframe house SVGs, orbiting badges, or decorative pill clouds.
+- No cheesy taglines or fake live user counts; keep sample previews clearly labeled as illustrative.
+- Keep printable receipts clean black-on-white inside `@media print`.
