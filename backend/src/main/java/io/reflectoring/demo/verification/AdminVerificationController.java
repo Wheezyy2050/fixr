@@ -1,11 +1,15 @@
 package io.reflectoring.demo.verification;
 
+import io.reflectoring.demo.user.User;
+import io.reflectoring.demo.user.UserRepository;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -20,9 +24,12 @@ import java.util.List;
 public class AdminVerificationController {
 
     private final VerificationService service;
+    private final UserRepository users;
 
-    public AdminVerificationController(VerificationService service) {
+    public AdminVerificationController(VerificationService service,
+                                       UserRepository users) {
         this.service = service;
+        this.users = users;
     }
 
     @GetMapping
@@ -44,14 +51,23 @@ public class AdminVerificationController {
     }
 
     @PostMapping("/{id}/approve")
-    public VerificationResponse approve(@PathVariable Long id) {
-        return VerificationResponse.forAdmin(service.approve(id));
+    public VerificationResponse approve(@PathVariable Long id,
+                                        @AuthenticationPrincipal Jwt jwt) {
+        User admin = currentUser(jwt);
+        return VerificationResponse.forAdmin(service.approve(id, admin));
     }
 
     @PostMapping("/{id}/decline")
     public VerificationResponse decline(@PathVariable Long id,
+                                        @AuthenticationPrincipal Jwt jwt,
                                         @Valid @RequestBody DeclineRequest request) {
-        return VerificationResponse.forAdmin(service.decline(id, request.note()));
+        User admin = currentUser(jwt);
+        return VerificationResponse.forAdmin(service.decline(id, request.note(), admin));
+    }
+
+    private User currentUser(Jwt jwt) {
+        return users.findByEmail(jwt.getSubject())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unknown user"));
     }
 
     private static MediaType mediaType(String filename) {

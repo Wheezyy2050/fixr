@@ -9,6 +9,8 @@ import io.reflectoring.demo.provider.Trade;
 import io.reflectoring.demo.user.Role;
 import io.reflectoring.demo.user.User;
 import io.reflectoring.demo.verification.VerificationDtos.AdminVerificationDetail;
+import io.reflectoring.demo.audit.SecurityAuditService;
+import io.reflectoring.demo.consent.PopiaConsentService;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
@@ -68,10 +70,16 @@ class ProviderVerificationServiceTest {
         when(preCheck.engineName()).thenReturn("TEST");
         DocumentPreCheckRunner preCheckRunner = mock(DocumentPreCheckRunner.class);
 
+        PopiaConsentService consent = mock(PopiaConsentService.class);
+        when(consent.hasActiveConsent(anyLong(), any())).thenReturn(true);
+        SecurityAuditService audit = mock(SecurityAuditService.class);
+
         ProviderVerificationService svc = new ProviderVerificationService(
-                profiles, trades, documents, checks, vault, preCheck, preCheckRunner, false);
+                profiles, trades, documents, checks, vault, preCheck, preCheckRunner, false, consent, audit);
 
         User me = mock(User.class);
+        when(me.getId()).thenReturn(1L);
+        when(me.getRole()).thenReturn(Role.PROVIDER);
         MultipartFile file = new MockMultipartFile("doc.png", "doc.png", "image/png", new byte[]{1, 2, 3});
 
         svc.upload(me, file, VerificationDocType.PLUMBER_REGISTRATION, Trade.PLUMBER,
@@ -156,8 +164,11 @@ class ProviderVerificationServiceTest {
         DocumentPreCheckService preCheck = mock(DocumentPreCheckService.class);
         DocumentPreCheckRunner preCheckRunner = mock(DocumentPreCheckRunner.class);
 
+        PopiaConsentService consent = mock(PopiaConsentService.class);
+        SecurityAuditService audit = mock(SecurityAuditService.class);
+
         ProviderVerificationService svc = new ProviderVerificationService(
-                profiles(profile), trades, documents, checks, vault, preCheck, preCheckRunner, false);
+                profiles(profile), trades, documents, checks, vault, preCheck, preCheckRunner, false, consent, audit);
 
         User admin = mock(User.class);
         when(admin.getRole()).thenReturn(Role.ADMIN);

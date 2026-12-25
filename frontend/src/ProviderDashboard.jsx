@@ -23,6 +23,7 @@ import ProviderBookingActions from './ProviderBookingActions'
 import AgreedPriceEditor from './AgreedPriceEditor'
 import ProviderHome from './ProviderHome'
 import VerifiedProBadge from './VerifiedProBadge'
+import Verification from './Verification'
 import { ProviderPreviousJobs } from './PreviousJobs'
 import { bookingAction, summarizeProviderActions } from './actionState'
 import {
@@ -807,6 +808,12 @@ export default function ProviderDashboard({ me, onLogout }) {
                       )}
                     </label>
                   </div>
+                </Card>
+              )}
+
+              {hasProfile && (
+                <Card className="space-y-3">
+                  <Verification me={user} />
                 </Card>
               )}
 

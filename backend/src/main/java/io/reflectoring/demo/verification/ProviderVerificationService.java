@@ -1,5 +1,7 @@
 package io.reflectoring.demo.verification;
 
+import io.reflectoring.demo.audit.SecurityAuditService;
+import io.reflectoring.demo.consent.PopiaConsentService;
 import io.reflectoring.demo.provider.ProviderProfile;
 import io.reflectoring.demo.provider.ProviderProfileRepository;
 import io.reflectoring.demo.provider.ProviderTrade;
@@ -59,6 +61,8 @@ public class ProviderVerificationService {
     private final DocumentPreCheckService preCheck;
     private final DocumentPreCheckRunner preCheckRunner;
     private final boolean aiEnabled;
+    private final PopiaConsentService consent;
+    private final SecurityAuditService audit;
 
     public ProviderVerificationService(ProviderProfileRepository profiles,
                                        ProviderTradeRepository trades,
@@ -67,7 +71,9 @@ public class ProviderVerificationService {
                                        VerificationVaultService vault,
                                        DocumentPreCheckService preCheck,
                                        DocumentPreCheckRunner preCheckRunner,
-                                       @Value("${fixr.verification.ai.enabled:false}") boolean aiEnabled) {
+                                       @Value("${fixr.verification.ai.enabled:false}") boolean aiEnabled,
+                                       PopiaConsentService consent,
+                                       SecurityAuditService audit) {
         this.profiles = profiles;
         this.trades = trades;
         this.documents = documents;
@@ -76,6 +82,8 @@ public class ProviderVerificationService {
         this.preCheck = preCheck;
         this.preCheckRunner = preCheckRunner;
         this.aiEnabled = aiEnabled;
+        this.consent = consent;
+        this.audit = audit;
     }
 
     public record DocumentContent(byte[] data, String contentType, String filename) {
@@ -124,6 +132,9 @@ public class ProviderVerificationService {
                     "Choose the trade this document belongs to.");
         }
 
+        /* POPIA: reject uploads without active consent for the current policy version. */
+        consent.requireDocumentUploadConsent(me.getId());
+
         VerificationVaultService.StoredFile stored = vault.store(file);
         try {
             VerificationDocument document = new VerificationDocument();
@@ -157,6 +168,10 @@ public class ProviderVerificationService {
             }
 
             recordPreCheck(document);
+            audit.record("VERIFICATION_UPLOAD", me.getId(), me.getRole().name(),
+                    "verification_document", document.getId(),
+                    "doc_type=" + document.getDocType()
+                            + " trade=" + (trade == null ? "account-wide" : trade));
             return documentView(document, profile, false);
         } catch (RuntimeException e) {
             /* The row rolled back, so the bytes must not be left behind. */
@@ -172,6 +187,8 @@ public class ProviderVerificationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Only the provider who uploaded this document can delete it");
         }
+        audit.record("VERIFICATION_DOCUMENT_DELETE", me.getId(), me.getRole().name(),
+                "verification_document", id, null);
         purge(document);
     }
 
@@ -187,6 +204,8 @@ public class ProviderVerificationService {
         if (document.getStatus() != VerificationDocStatus.ACTIVE) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This document was purged");
         }
+        audit.record("VERIFICATION_DOCUMENT_ACCESS", me.getId(), me.getRole().name(),
+                "verification_document", id, null);
         return new DocumentContent(vault.load(document.getStorageKey()),
                 document.getContentType(), document.getOriginalFilename());
     }
@@ -295,6 +314,8 @@ public class ProviderVerificationService {
                             + " on another account.");
         }
         syncLegacyFlag(row.getProvider());
+        audit.record("VERIFICATION_APPROVE", admin.getId(), admin.getRole().name(),
+                "provider_trade", providerId, "trade=" + trade);
         return adminDetail(admin, providerId, trade);
     }
 
@@ -313,6 +334,8 @@ public class ProviderVerificationService {
     public VerificationDocumentView purgeDocument(User admin, Long documentId) {
         requireAdmin(admin);
         VerificationDocument document = findDocument(documentId);
+        audit.record("VERIFICATION_DOCUMENT_PURGE", admin.getId(), admin.getRole().name(),
+                "verification_document", documentId, null);
         purge(document);
         return documentView(document, document.getProvider(), true);
     }
@@ -363,6 +386,8 @@ public class ProviderVerificationService {
         row.setVerifiedAt(Instant.now());
         trades.save(row);
         syncLegacyFlag(row.getProvider());
+        audit.record("VERIFICATION_DECLINE", admin.getId(), admin.getRole().name(),
+                "provider_trade", providerId, "trade=" + trade + " status=" + status);
         return adminDetail(admin, providerId, trade);
     }
 
