@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, Heart, Share2, Star } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CheckCircle2, Heart, Share2, Star } from 'lucide-react'
 import { api } from './api'
 import BookingForm from './BookingForm'
 import { tradesLabel } from './constants'
@@ -147,6 +147,12 @@ function Reviews({ summary, provider, completedJob, bookingId, onSubmitted }) {
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <Stars value={review.rating} />
                 <span className="text-sm font-medium">{review.customerName}</span>
+                {review.verifiedBooking && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-surface-soft px-2 py-0.5 text-xs font-medium text-ink-muted ring-1 ring-inset ring-line">
+                    <CheckCircle2 className="size-3.5 text-accent" aria-hidden="true" />
+                    Verified booking
+                  </span>
+                )}
                 <span className="text-xs text-ink-muted">{formatDate(review.createdAt)}</span>
                 <span className="sr-only">{review.rating} out of 5 stars</span>
               </div>

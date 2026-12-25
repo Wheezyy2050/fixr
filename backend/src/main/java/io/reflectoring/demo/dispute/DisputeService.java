@@ -9,6 +9,7 @@ import io.reflectoring.demo.chat.ConversationRepository;
 import io.reflectoring.demo.chat.ChatService;
 import io.reflectoring.demo.chat.ChatDtos.MessagePage;
 import io.reflectoring.demo.chat.ChatDtos.MessageResponse;
+import io.reflectoring.demo.email.EmailDispatcher;
 import io.reflectoring.demo.job.Job;
 import io.reflectoring.demo.job.JobRepository;
 import io.reflectoring.demo.job.JobStatus;
@@ -18,6 +19,7 @@ import io.reflectoring.demo.provider.ProviderProfile;
 import io.reflectoring.demo.user.Role;
 import io.reflectoring.demo.user.User;
 import io.reflectoring.demo.user.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -49,6 +51,10 @@ public class DisputeService {
     private final UserRepository users;
     private final ChatService chat;
     private final JobPhotoService photos;
+
+    /* Batch E9: best-effort transactional email (field-injected). */
+    @Autowired(required = false)
+    private EmailDispatcher emails;
 
     public DisputeService(DisputeRepository disputes,
                           BookingRepository bookings,
@@ -131,6 +137,7 @@ public class DisputeService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This booking already has an open dispute. Refresh and try again.");
         }
+        emailDisputeOpened(booking, me);
         return toResponse(saved);
     }
 
@@ -293,6 +300,32 @@ public class DisputeService {
 
         Dispute saved = disputes.save(dispute);
         return toResponse(saved);
+    }
+
+    /*
+     * Best-effort dispute-opened emails to both parties. Never throws: email
+     * is fire-and-forget so opening a dispute can never fail the request.
+     * No document contents, ID numbers or reason text travel in the email.
+     */
+    private void emailDisputeOpened(Booking booking, User openedBy) {
+        if (emails == null) return;
+        Job job = booking.getJob();
+        String openedByName = openedBy == null ? null : openedBy.getFullName();
+        String title = job == null ? "your booking" : job.getTitle();
+        User customer = job == null ? null : job.getCustomer();
+        User provider = booking.getProvider() == null ? null : booking.getProvider().getUser();
+        try {
+            if (customer != null && customer.getEmail() != null
+                    && (openedBy == null || !customer.getId().equals(openedBy.getId()))) {
+                emails.disputeOpened(customer.getEmail(), openedByName, title);
+            }
+            if (provider != null && provider.getEmail() != null
+                    && (openedBy == null || !provider.getId().equals(openedBy.getId()))) {
+                emails.disputeOpened(provider.getEmail(), openedByName, title);
+            }
+        } catch (RuntimeException e) {
+            /* Email must never break the dispute transaction. */
+        }
     }
 
     private DisputeSummary toSummary(Dispute d) {

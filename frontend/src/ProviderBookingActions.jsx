@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { CheckCircle2, MessageSquare, Navigation, Send, Wrench } from 'lucide-react'
+import { CalendarClock, CheckCircle2, MessageSquare, Navigation, Send, Wrench } from 'lucide-react'
 import { api } from './api'
 import { amount, EMPTY_QUOTE, quoteTotal, rands } from './quote'
 import { DurationPill, ScopeFields, ScopeSummary } from './ScopeDetails'
 import { buildWhatsAppUrl, supportWhatsappNumber } from './whatsapp'
 import { tradeLabel } from './constants'
-import { Alert, Button, Field, Input, Select } from './ui'
+import { Alert, Button, Field, Input, Select, Textarea } from './ui'
 
 function ReportIssueOnWhatsApp({ booking }) {
   const support = supportWhatsappNumber()
@@ -43,6 +43,8 @@ export default function ProviderBookingActions({ booking, quoteTemplates = [], o
   const [notice, setNotice] = useState('')
   const [finished, setFinished] = useState(false)
   const [stage, setStage] = useState('')
+  const [rescheduleWhen, setRescheduleWhen] = useState('')
+  const [rescheduleNote, setRescheduleNote] = useState('')
 
   const hasQuote =
     booking.callOutFee != null || booking.labor != null || booking.parts != null
@@ -105,6 +107,45 @@ export default function ProviderBookingActions({ booking, quoteTemplates = [], o
           : err.status === 403
             ? err.message
             : "We couldn't send your quote. Try again."
+      )
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function sendReschedule(e) {
+    e.preventDefault()
+    if (busy) return
+    setError('')
+    setNotice('')
+    if (!rescheduleWhen) {
+      setError('Choose a new date and time.')
+      return
+    }
+    const when = new Date(rescheduleWhen)
+    if (Number.isNaN(when.getTime()) || when.getTime() <= Date.now()) {
+      setError('Choose a date and time in the future.')
+      return
+    }
+    setBusy('reschedule')
+    try {
+      await api(`/bookings/${booking.id}/reschedule`, {
+        method: 'POST',
+        body: {
+          requestedFor: when.toISOString(),
+          note: rescheduleNote.trim() || null,
+        },
+      })
+      setNotice('Reschedule request sent. Waiting for the customer to confirm.')
+      setRescheduleWhen('')
+      setRescheduleNote('')
+      setPanel(null)
+      await onChanged()
+    } catch (err) {
+      setError(
+        err.status === 409 || err.status === 400
+          ? err.message
+          : "We couldn't send your reschedule request. Try again."
       )
     } finally {
       setBusy('')
@@ -367,6 +408,100 @@ export default function ProviderBookingActions({ booking, quoteTemplates = [], o
                   Finish job
                 </Button>
               )}
+
+              {booking.rescheduleStatus === 'PENDING' && (
+                <Alert tone="info">
+                  Reschedule requested for{' '}
+                  {booking.rescheduleRequestedFor
+                    ? new Date(booking.rescheduleRequestedFor).toLocaleString('en-ZA', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })
+                    : 'a new time'}
+                  . Waiting for the customer to confirm.
+                  {booking.rescheduleNote ? ` Note: ${booking.rescheduleNote}` : ''}
+                </Alert>
+              )}
+              {booking.rescheduleStatus === 'APPROVED' && (
+                <Alert tone="success">
+                  Reschedule confirmed for{' '}
+                  {booking.rescheduleRequestedFor
+                    ? new Date(booking.rescheduleRequestedFor).toLocaleString('en-ZA', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })
+                    : 'the new time'}
+                  .
+                </Alert>
+              )}
+              {booking.rescheduleStatus === 'DECLINED' && (
+                <Alert tone="info">
+                  The customer declined your previous reschedule request. You can propose another time.
+                </Alert>
+              )}
+
+              {booking.rescheduleStatus !== 'PENDING' &&
+                !['CANCELLED', 'DISPUTED'].includes(booking.jobStatus) &&
+                (panel === 'reschedule' ? (
+                  <form
+                    onSubmit={sendReschedule}
+                    className="space-y-3 rounded-md border border-line bg-surface p-3"
+                  >
+                    <h4 className="text-base font-semibold">Request a new time?</h4>
+                    <p className="text-sm text-ink-muted">
+                      The customer will be asked to confirm or decline this window.
+                    </p>
+                    <Field label="Proposed date and time">
+                      <Input
+                        type="datetime-local"
+                        value={rescheduleWhen}
+                        onChange={(e) => setRescheduleWhen(e.target.value)}
+                        required
+                      />
+                    </Field>
+                    <Field label="Note (optional)">
+                      <Textarea
+                        value={rescheduleNote}
+                        onChange={(e) => setRescheduleNote(e.target.value)}
+                        placeholder="e.g. Waiting on a replacement valve from supplier"
+                        maxLength={500}
+                        rows={2}
+                      />
+                    </Field>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setError('')
+                          setPanel(null)
+                        }}
+                      >
+                        Keep time
+                      </Button>
+                      <Button
+                        type="submit"
+                        aria-busy={busy === 'reschedule'}
+                        disabled={Boolean(busy) && busy !== 'reschedule'}
+                      >
+                        {busy === 'reschedule' ? 'Sending...' : 'Send request'}
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    disabled={Boolean(busy)}
+                    onClick={() => {
+                      setError('')
+                      setPanel('reschedule')
+                    }}
+                  >
+                    <CalendarClock className="size-5" aria-hidden="true" />
+                    Request reschedule
+                  </Button>
+                ))}
 
             </>
           )}

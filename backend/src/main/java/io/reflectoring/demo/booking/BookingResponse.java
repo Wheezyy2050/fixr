@@ -49,5 +49,12 @@ public record BookingResponse(
         Integer reviewRating,
         AgreedPriceStatus agreedPriceStatus,
         String priceDeclineReason,
-        Instant priceRespondedAt) {
+        Instant priceRespondedAt,
+        /* Batch E9: cancellation actor + reschedule window (safe for both roles). */
+        String cancelledBy,
+        Instant rescheduleRequestedFor,
+        String rescheduleNote,
+        Instant rescheduleRequestedAt,
+        RescheduleStatus rescheduleStatus,
+        Instant rescheduleRespondedAt) {
 }

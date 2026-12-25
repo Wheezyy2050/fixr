@@ -7,6 +7,7 @@ import io.reflectoring.demo.dispute.DisputeStatus;
 import io.reflectoring.demo.chat.ChatDtos.ConversationResponse;
 import io.reflectoring.demo.chat.ChatDtos.MessagePage;
 import io.reflectoring.demo.chat.ChatDtos.MessageResponse;
+import io.reflectoring.demo.email.EmailDispatcher;
 import io.reflectoring.demo.job.Job;
 import io.reflectoring.demo.job.JobRepository;
 import io.reflectoring.demo.job.JobStatus;
@@ -41,6 +42,11 @@ public class ChatService {
     private final BookingRepository bookings;
     private final FileStorageService storage;
     private final DisputeRepository disputes;
+
+    /* Batch E9: best-effort transactional email (field-injected so existing
+     * unit-test constructors keep compiling). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private EmailDispatcher emails;
 
     public ChatService(ConversationRepository conversations, MessageRepository messages,
                        JobRepository jobs, ProviderProfileRepository profiles,
@@ -145,7 +151,9 @@ public class ChatService {
         if (!uploads.isEmpty()) {
             message.getAttachments().addAll(storage.storeAll(uploads));
         }
-        return toMessage(messages.save(message), me);
+        MessageResponse response = toMessage(messages.save(message), me);
+        emailOtherParticipant(c, me);
+        return response;
     }
 
     @Transactional
@@ -156,6 +164,30 @@ public class ChatService {
 
     /* Only the job's customer and the chat's provider get in. Everyone else sees a 404,
      * except an admin reading a disputed job's thread. */
+    /*
+     * Best-effort transactional email to the other chat participant. Never
+     * throws: email is fire-and-forget so a chat send can never fail.
+     */
+    private void emailOtherParticipant(Conversation c, User sender) {
+        if (emails == null) return;
+        User recipient;
+        boolean senderIsCustomer = c.getJob().getCustomer().getId().equals(sender.getId());
+        if (senderIsCustomer) {
+            recipient = c.getProvider() == null ? null : c.getProvider().getUser();
+        } else {
+            recipient = c.getJob().getCustomer();
+        }
+        if (recipient == null || recipient.getEmail() == null
+                || recipient.getId().equals(sender.getId())) {
+            return;
+        }
+        try {
+            emails.chatMessage(recipient.getEmail(), sender.getFullName(), c.getJob().getTitle());
+        } catch (RuntimeException e) {
+            /* Email must never break the chat send. */
+        }
+    }
+
     private Conversation requireParticipant(User me, Long conversationId) {
         Conversation c = conversations.findById(conversationId).orElseThrow(this::notFound);
         boolean isCustomer = c.getJob().getCustomer().getId().equals(me.getId());

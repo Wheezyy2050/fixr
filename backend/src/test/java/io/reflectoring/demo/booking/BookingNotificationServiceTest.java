@@ -246,7 +246,7 @@ class BookingNotificationServiceTest {
     void providerCancellingNotifiesCustomerOnly() {
         service.cancel(providerUser, 12L, "Cannot make it");
 
-        verify(notifications).notify(eq(customer), eq(job), eq("Booking cancelled"),
+        verify(notifications).notify(eq(customer), eq(job), eq("Booking cancelled by provider"),
                 contains(job.getTitle()));
         verifyNeverNotifiesProviderUser();
     }

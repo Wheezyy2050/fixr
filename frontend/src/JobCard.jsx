@@ -27,7 +27,7 @@ import { JobPhotoSection } from './photos'
 import { DurationPill, ScopeSummary } from './ScopeDetails'
 import { durationLabel } from './scope'
 import Sheet from './sheet'
-import { Alert, Button, Field, Input, Select } from './ui'
+import { Alert, Button, Field, Input, Select, Textarea } from './ui'
 
 function ReceiptRow({ label, value, strong = false }) {
   return (
@@ -492,6 +492,10 @@ export default function JobCard({
   const [receiptOpen, setReceiptOpen] = useState(false)
   const [actionError, setActionError] = useState('')
   const [cancelReason, setCancelReason] = useState('')
+  const [cancelConfirmId, setCancelConfirmId] = useState(null)
+  const [rescheduleDeclineId, setRescheduleDeclineId] = useState(null)
+  const [rescheduleDeclineReason, setRescheduleDeclineReason] = useState('')
+  const [actionBusyId, setActionBusyId] = useState(null)
   const [disputeOpen, setDisputeOpen] = useState(false)
   const [status, detail] = JOB_STATUS[job.status] ?? [job.status, '']
   const acceptedRequest = requests.find((r) => r.status === 'ACCEPTED') ?? requests[0]
@@ -518,6 +522,47 @@ export default function JobCard({
       document.getElementById(`job-${job.id}`)?.scrollIntoView({ block: 'start' })
     })
   }, [highlighted, job.id])
+
+  async function cancelBooking(id) {
+    setActionError('')
+    setActionBusyId(id)
+    try {
+      const qs = cancelReason ? `?reason=${encodeURIComponent(cancelReason)}` : ''
+      await api(`/bookings/${id}/cancel${qs}`, { method: 'PATCH' })
+      setCancelConfirmId(null)
+      window.location.reload()
+    } catch (err) {
+      setActionError(err.status === 409 ? err.message : "We couldn't cancel this booking. Try again.")
+    } finally {
+      setActionBusyId(null)
+    }
+  }
+
+  async function decideReschedule(id, approve) {
+    setActionError('')
+    setActionBusyId(id)
+    try {
+      if (approve) {
+        await api(`/bookings/${id}/reschedule/approve`, { method: 'POST' })
+      } else {
+        await api(`/bookings/${id}/reschedule/decline`, {
+          method: 'POST',
+          body: { reason: rescheduleDeclineReason.trim() || null },
+        })
+      }
+      setRescheduleDeclineId(null)
+      setRescheduleDeclineReason('')
+      window.location.reload()
+    } catch (err) {
+      setActionError(
+        err.status === 409 || err.status === 400
+          ? err.message
+          : "We couldn't update the reschedule request. Try again."
+      )
+    } finally {
+      setActionBusyId(null)
+    }
+  }
 
   async function reopenBooking(id) {
     setActionError('')
@@ -873,22 +918,16 @@ export default function JobCard({
                             )}
                           </div>
                         )}
-                        {r.status === 'PENDING' && (
+                        {['PENDING', 'QUOTED', 'ACCEPTED'].includes(r.status) &&
+                          !['COMPLETED', 'CANCELLED', 'DISPUTED'].includes(job.status) &&
+                          cancelConfirmId !== r.id && (
                           <Button
-                            variant="danger"
+                            variant="outline"
                             className="shrink-0"
-                            onClick={async () => {
+                            disabled={actionBusyId !== null}
+                            onClick={() => {
                               setActionError('')
-                              if (!cancelReason) {
-                                setActionError('Choose a reason to cancel.')
-                                return
-                              }
-                              try {
-                                await api(`/bookings/${r.id}/cancel?reason=${encodeURIComponent(cancelReason)}`, { method: 'PATCH' })
-                                window.location.reload()
-                              } catch {
-                                setActionError("We couldn't cancel this booking. Try again.")
-                              }
+                              setCancelConfirmId(r.id)
                             }}
                           >
                             Cancel
@@ -911,25 +950,143 @@ export default function JobCard({
                           </p>
                         )}
                       </div>
+                      {r.status === 'CANCELLED' && r.cancelledBy && (
+                        <p className="w-full text-xs text-ink-muted">
+                          {r.cancelledBy === 'CUSTOMER'
+                            ? 'Cancelled by you.'
+                            : 'Cancelled by provider.'}
+                        </p>
+                      )}
+                      {r.rescheduleStatus === 'PENDING' &&
+                        !['COMPLETED', 'CANCELLED', 'DISPUTED'].includes(job.status) && (
+                        <div className="w-full space-y-3 rounded-md border border-line bg-surface p-3">
+                          <div className="space-y-1">
+                            <h4 className="text-base font-semibold">Reschedule requested</h4>
+                            <p className="text-sm text-ink-muted">
+                              {r.providerName} asked to move this booking to{' '}
+                              {r.rescheduleRequestedFor
+                                ? new Date(r.rescheduleRequestedFor).toLocaleString('en-ZA', {
+                                    dateStyle: 'medium',
+                                    timeStyle: 'short',
+                                  })
+                                : 'a new time'}
+                              .
+                            </p>
+                            {r.rescheduleNote && (
+                              <p className="text-sm text-ink-muted">Note: {r.rescheduleNote}</p>
+                            )}
+                          </div>
+                          {rescheduleDeclineId === r.id ? (
+                            <div className="space-y-3">
+                              <Field label="Reason (optional)">
+                                <Textarea
+                                  value={rescheduleDeclineReason}
+                                  onChange={(e) => setRescheduleDeclineReason(e.target.value)}
+                                  placeholder="e.g. I am not home at that time"
+                                  maxLength={300}
+                                  rows={2}
+                                />
+                              </Field>
+                              <div className="grid gap-2 sm:grid-cols-2">
+                                <Button
+                                  variant="outline"
+                                  onClick={() => {
+                                    setRescheduleDeclineId(null)
+                                    setRescheduleDeclineReason('')
+                                  }}
+                                >
+                                  Keep pending
+                                </Button>
+                                <Button
+                                  variant="danger"
+                                  aria-busy={actionBusyId === r.id}
+                                  disabled={actionBusyId !== null && actionBusyId !== r.id}
+                                  onClick={() => decideReschedule(r.id, false)}
+                                >
+                                  Confirm decline
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <Button
+                                aria-busy={actionBusyId === r.id}
+                                disabled={actionBusyId !== null && actionBusyId !== r.id}
+                                onClick={() => decideReschedule(r.id, true)}
+                              >
+                                Approve time
+                              </Button>
+                              <Button
+                                variant="outline"
+                                disabled={actionBusyId !== null}
+                                onClick={() => {
+                                  setActionError('')
+                                  setRescheduleDeclineId(r.id)
+                                }}
+                              >
+                                Decline
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {r.rescheduleStatus === 'APPROVED' && (
+                        <p className="w-full text-xs text-ink-muted">
+                          Reschedule confirmed
+                          {r.rescheduleRequestedFor
+                            ? ` for ${new Date(r.rescheduleRequestedFor).toLocaleString('en-ZA', {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                              })}`
+                            : ''}
+                          .
+                        </p>
+                      )}
+                      {r.rescheduleStatus === 'DECLINED' && (
+                        <p className="w-full text-xs text-ink-muted">
+                          Previous reschedule request declined.
+                        </p>
+                      )}
+                      {cancelConfirmId === r.id && (
+                        <div className="w-full space-y-3 rounded-md border border-line bg-surface p-3">
+                          <h4 className="text-base font-semibold">Cancel this booking?</h4>
+                          <p className="text-sm text-ink-muted">
+                            {r.status === 'ACCEPTED'
+                              ? 'The provider will be notified and this job will be cancelled.'
+                              : 'The provider will be notified that you cancelled this request.'}
+                          </p>
+                          <Field label="Reason (optional)">
+                            <Select value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}>
+                              <option value="">Choose a reason</option>
+                              <option value="No longer needed">No longer needed</option>
+                              <option value="Wrong trade">Wrong trade</option>
+                              <option value="Scheduling changed">Scheduling changed</option>
+                            </Select>
+                          </Field>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <Button
+                              variant="outline"
+                              onClick={() => setCancelConfirmId(null)}
+                            >
+                              Keep booking
+                            </Button>
+                            <Button
+                              variant="danger"
+                              aria-busy={actionBusyId === r.id}
+                              disabled={actionBusyId !== null && actionBusyId !== r.id}
+                              onClick={() => cancelBooking(r.id)}
+                            >
+                              Confirm cancel
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                     </li>
                   )
                 })}
               </ul>
             )}
           </div>
-          {job.status !== 'COMPLETED' && job.status !== 'CANCELLED' && requests.length > 0 && (
-            <div className="space-y-3">
-              <Field label="Reason to cancel">
-                <Select value={cancelReason} onChange={(e) => setCancelReason(e.target.value)}>
-                  <option value="">Choose a reason</option>
-                  <option value="No longer needed">No longer needed</option>
-                  <option value="Wrong trade">Wrong trade</option>
-                  <option value="Scheduling changed">Scheduling changed</option>
-                </Select>
-              </Field>
-              {actionError && <Alert>{actionError}</Alert>}
-            </div>
-          )}
           {job.status === 'CANCELLED' && requests[0] && (
             <Button variant="secondary" onClick={() => reopenBooking(requests[0].id)}>
               Re-open

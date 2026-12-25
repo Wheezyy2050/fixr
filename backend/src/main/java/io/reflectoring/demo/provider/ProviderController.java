@@ -267,10 +267,20 @@ public class ProviderController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found"));
         List<ReviewResponse> items = reviews.findByProviderOrderByCreatedAtDesc(provider).stream()
                 .map(r -> new ReviewResponse(r.getId(), r.getRating(), r.getComment(), r.getCustomer().getFullName(),
-                        r.getCreatedAt()))
+                        r.getCreatedAt(), isVerifiedBooking(r)))
                 .toList();
         double average = items.isEmpty() ? 0 : items.stream().mapToInt(ReviewResponse::rating).average().orElse(0);
         return new ReviewSummary(average, items.size(), items);
+    }
+
+    /*
+     * A review only counts as a verified booking when it is tied to a COMPLETED
+     * job. Legacy rows without a booking link are grandfathered but stay false.
+     */
+    static boolean isVerifiedBooking(Review review) {
+        io.reflectoring.demo.booking.Booking booking = review.getBooking();
+        return booking != null && booking.getJob() != null
+                && booking.getJob().getStatus() == io.reflectoring.demo.job.JobStatus.COMPLETED;
     }
 
     @PostMapping("/{id}/reviews")
@@ -303,7 +313,7 @@ public class ProviderController {
         }
         Review saved = reviewService.submit(provider, customer, booking, request.rating(), request.comment());
         return new ReviewResponse(saved.getId(), saved.getRating(), saved.getComment(),
-                saved.getCustomer().getFullName(), saved.getCreatedAt());
+                saved.getCustomer().getFullName(), saved.getCreatedAt(), isVerifiedBooking(saved));
     }
 
     private User currentUser(Jwt jwt) {

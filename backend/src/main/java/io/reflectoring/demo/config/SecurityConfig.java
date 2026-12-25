@@ -59,7 +59,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/bookings/apply").hasRole("PROVIDER")
                 .requestMatchers(HttpMethod.POST,
                         "/api/bookings/*/price/approve",
-                        "/api/bookings/*/price/decline").hasRole("CUSTOMER")
+                        "/api/bookings/*/price/decline",
+                        "/api/bookings/*/reschedule/approve",
+                        "/api/bookings/*/reschedule/decline").hasRole("CUSTOMER")
                 .requestMatchers(HttpMethod.PATCH,
                         "/api/bookings/*/accept-quote",
                         "/api/bookings/*/decline-quote",
@@ -70,7 +72,9 @@ public class SecurityConfig {
                         "/api/bookings/*/accept",
                         "/api/bookings/*/decline",
                         "/api/bookings/*/price").hasRole("PROVIDER")
-                .requestMatchers(HttpMethod.POST, "/api/bookings/*/release").hasRole("PROVIDER")
+                .requestMatchers(HttpMethod.POST,
+                        "/api/bookings/*/release",
+                        "/api/bookings/*/reschedule").hasRole("PROVIDER")
                 .requestMatchers(HttpMethod.GET, "/api/images/**").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/providers/me/verification",

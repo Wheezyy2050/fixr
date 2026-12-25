@@ -11,6 +11,7 @@ import io.reflectoring.demo.provider.Trade;
 import io.reflectoring.demo.storage.FileStorageService;
 import io.reflectoring.demo.user.User;
 import io.reflectoring.demo.user.UserRepository;
+import io.reflectoring.demo.email.EmailDispatcher;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -38,6 +39,11 @@ public class JobController {
     private final BookingRepository bookings;
     private final ProviderProfileRepository profiles;
     private final NotificationService notifications;
+
+    /* Batch E9: best-effort transactional email (field-injected so existing
+     * unit-test constructors keep compiling). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private EmailDispatcher emails;
 
     public JobController(JobRepository jobs, UserRepository users, FileStorageService storage,
                          BookingRepository bookings, ProviderProfileRepository profiles,
@@ -94,6 +100,10 @@ public class JobController {
             notifications.notify(recipient, job,
                     "New " + tradeLabel(job.getTrade()) + " job in " + job.getArea() + ": " + job.getTitle(),
                     job.getTitle() + " in " + job.getArea());
+            if (emails != null && recipient.getEmail() != null) {
+                emails.newJobOpen(recipient.getEmail(), job.getTitle(),
+                        tradeLabel(job.getTrade()), job.getArea());
+            }
         }
     }
 

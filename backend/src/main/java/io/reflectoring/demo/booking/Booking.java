@@ -68,6 +68,24 @@ public class Booking {
 
     private Instant cancelledAt;
 
+    /* Batch E9: who cancelled (CUSTOMER / PROVIDER) so receipts and history stay accurate. */
+    @Column(length = 20)
+    private String cancelledBy;
+
+    /* Batch E9: requested reschedule window (ISO date/time), pending confirmation. */
+    private Instant rescheduleRequestedFor;
+
+    @Column(length = 500)
+    private String rescheduleNote;
+
+    private Instant rescheduleRequestedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private RescheduleStatus rescheduleStatus;
+
+    private Instant rescheduleRespondedAt;
+
     @Column(length = 1000)
     private String disputeReason;
 
@@ -124,6 +142,18 @@ public class Booking {
     public void setCancellationReason(String cancellationReason) { this.cancellationReason = cancellationReason; }
     public Instant getCancelledAt() { return cancelledAt; }
     public void setCancelledAt(Instant cancelledAt) { this.cancelledAt = cancelledAt; }
+    public String getCancelledBy() { return cancelledBy; }
+    public void setCancelledBy(String cancelledBy) { this.cancelledBy = cancelledBy; }
+    public Instant getRescheduleRequestedFor() { return rescheduleRequestedFor; }
+    public void setRescheduleRequestedFor(Instant rescheduleRequestedFor) { this.rescheduleRequestedFor = rescheduleRequestedFor; }
+    public String getRescheduleNote() { return rescheduleNote; }
+    public void setRescheduleNote(String rescheduleNote) { this.rescheduleNote = rescheduleNote; }
+    public Instant getRescheduleRequestedAt() { return rescheduleRequestedAt; }
+    public void setRescheduleRequestedAt(Instant rescheduleRequestedAt) { this.rescheduleRequestedAt = rescheduleRequestedAt; }
+    public RescheduleStatus getRescheduleStatus() { return rescheduleStatus; }
+    public void setRescheduleStatus(RescheduleStatus rescheduleStatus) { this.rescheduleStatus = rescheduleStatus; }
+    public Instant getRescheduleRespondedAt() { return rescheduleRespondedAt; }
+    public void setRescheduleRespondedAt(Instant rescheduleRespondedAt) { this.rescheduleRespondedAt = rescheduleRespondedAt; }
     public String getDisputeReason() { return disputeReason; }
     public void setDisputeReason(String disputeReason) { this.disputeReason = disputeReason; }
     public Instant getDisputedAt() { return disputedAt; }

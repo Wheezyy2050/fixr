@@ -21,6 +21,7 @@ import io.reflectoring.demo.verification.VerificationDtos.PreCheckFlags;
 import io.reflectoring.demo.verification.VerificationDtos.ProviderVerificationSummary;
 import io.reflectoring.demo.verification.VerificationDtos.TradeVerificationView;
 import io.reflectoring.demo.verification.VerificationDtos.VerificationDocumentView;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -63,6 +64,11 @@ public class ProviderVerificationService {
     private final boolean aiEnabled;
     private final PopiaConsentService consent;
     private final SecurityAuditService audit;
+
+    /* Batch E9: best-effort transactional email (field-injected so existing
+     * unit-test constructors keep compiling). */
+    @Autowired(required = false)
+    private io.reflectoring.demo.email.EmailDispatcher emails;
 
     public ProviderVerificationService(ProviderProfileRepository profiles,
                                        ProviderTradeRepository trades,
@@ -316,6 +322,7 @@ public class ProviderVerificationService {
         syncLegacyFlag(row.getProvider());
         audit.record("VERIFICATION_APPROVE", admin.getId(), admin.getRole().name(),
                 "provider_trade", providerId, "trade=" + trade);
+        emailVerificationDecision(row.getProvider(), outcomeLabel(TradeVerificationStatus.VERIFIED), trade);
         return adminDetail(admin, providerId, trade);
     }
 
@@ -388,7 +395,37 @@ public class ProviderVerificationService {
         syncLegacyFlag(row.getProvider());
         audit.record("VERIFICATION_DECLINE", admin.getId(), admin.getRole().name(),
                 "provider_trade", providerId, "trade=" + trade + " status=" + status);
+        emailVerificationDecision(row.getProvider(), outcomeLabel(status), trade);
         return adminDetail(admin, providerId, trade);
+    }
+
+    /*
+     * Best-effort verification decision email: the outcome word and trade only.
+     * Never attaches or quotes ID documents, registration numbers, notes or
+     * any other sensitive content (privacy invariant).
+     */
+    private void emailVerificationDecision(ProviderProfile profile, String outcome, Trade trade) {
+        if (emails == null || profile == null || profile.getUser() == null
+                || profile.getUser().getEmail() == null) {
+            return;
+        }
+        try {
+            emails.verificationDecision(profile.getUser().getEmail(),
+                    profile.getUser().getFullName(),
+                    trade == null ? "" : trade.name().toLowerCase(java.util.Locale.ROOT),
+                    outcome);
+        } catch (RuntimeException e) {
+            /* Email must never affect the verification decision transaction. */
+        }
+    }
+
+    private static String outcomeLabel(TradeVerificationStatus status) {
+        return switch (status) {
+            case VERIFIED -> "Approved";
+            case REJECTED -> "Rejected";
+            case CHANGES_REQUESTED -> "Changes requested";
+            default -> "Updated";
+        };
     }
 
     private void syncLegacyFlag(ProviderProfile profile) {

@@ -115,11 +115,38 @@ public class BookingController {
         return toResponse(service.updateStatus(currentUser(jwt), id, status, eta), false);
     }
 
+    /* Customer-only cancel (Batch E9): SecurityConfig pins this route to
+     * CUSTOMER and ownedByUser() answers 403 for anyone else. */
     @PatchMapping("/{id}/cancel")
     public BookingResponse cancel(@AuthenticationPrincipal Jwt jwt,
                                   @PathVariable Long id,
-                                  @RequestParam String reason) {
+                                  @RequestParam(required = false) String reason) {
         return toResponse(service.cancel(currentUser(jwt), id, reason), true);
+    }
+
+    /* Batch E9 rescheduling: provider proposes a window before work completes. */
+    @PostMapping("/{id}/reschedule")
+    public BookingResponse requestReschedule(@AuthenticationPrincipal Jwt jwt,
+                                             @PathVariable Long id,
+                                             @Valid @RequestBody RescheduleRequest request) {
+        return toResponse(
+                service.requestReschedule(currentUser(jwt), id, request.requestedFor(), request.note()),
+                false);
+    }
+
+    /* Customer-only two-way decision on a requested reschedule. */
+    @PostMapping("/{id}/reschedule/approve")
+    public BookingResponse approveReschedule(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return toResponse(service.approveReschedule(currentUser(jwt), id), true);
+    }
+
+    @PostMapping("/{id}/reschedule/decline")
+    public BookingResponse declineReschedule(@AuthenticationPrincipal Jwt jwt,
+                                             @PathVariable Long id,
+                                             @RequestBody(required = false) DeclineRescheduleRequest request) {
+        return toResponse(
+                service.declineReschedule(currentUser(jwt), id, request == null ? null : request.reason()),
+                true);
     }
 
     /* Provider-only: release/withdraw from their own active booking. */
@@ -219,6 +246,13 @@ public class BookingController {
                 review.map(io.reflectoring.demo.provider.Review::getRating).orElse(null),
                 b.getAgreedPriceStatus(),
                 b.getPriceDeclineReason(),
-                b.getPriceRespondedAt());
+                b.getPriceRespondedAt(),
+                /* Role word only (CUSTOMER/PROVIDER) — never identity data. */
+                b.getCancelledBy(),
+                b.getRescheduleRequestedFor(),
+                b.getRescheduleNote(),
+                b.getRescheduleRequestedAt(),
+                b.getRescheduleStatus(),
+                b.getRescheduleRespondedAt());
     }
 }
