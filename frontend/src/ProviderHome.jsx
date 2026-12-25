@@ -5,7 +5,6 @@ import {
   ChevronRight,
   CheckCircle2,
   Inbox,
-  Lock,
   MessageSquare,
   User,
 } from 'lucide-react'
@@ -348,50 +347,7 @@ export default function ProviderHome({
         ))}
       </section>
 
-      {/* Browse only: strictly no green dots here. */}
-      {summary.otherJobs.length > 0 && (
-        <section aria-labelledby="other-trades-title" className="space-y-3">
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div className="min-w-0">
-              <h2 id="other-trades-title" className="text-lg font-semibold tracking-tight">
-                Other trades{' '}
-                <span className="text-sm font-medium text-ink-muted">(browse only)</span>
-              </h2>
-              <p className="text-sm text-ink-muted">
-                Outside your trades. You can look, but not accept or quote.
-              </p>
-            </div>
-            <Button variant="secondary" onClick={() => onNavigate('open')}>
-              View board
-            </Button>
-          </div>
-          <ul className="space-y-1 border-t border-line pt-3">
-            {summary.otherJobs.slice(0, 3).map((job) => (
-              <li key={job.id} className="border-b border-line pb-3 pt-3 last:border-0 last:pb-0">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('open')}
-                  className="flex w-full items-center gap-3 rounded-sm border-transparent p-3 text-left hover:bg-surface-soft transition-colors duration-200"
-                >
-                  <span className="grid size-9 shrink-0 place-items-center rounded-sm border border-line bg-surface text-ink-muted">
-                    <Lock className="size-4" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-ink-muted">
-                      {sentenceCase(job.title)}
-                    </span>
-                    <span className="block truncate text-xs text-ink-muted">
-                      {tradeLabel(job.trade)} · {titleCase(job.area)} ·{' '}
-                      {postedText(job.createdAt)}
-                    </span>
-                  </span>
-                  <ChevronRight className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+
     </div>
   )
 }

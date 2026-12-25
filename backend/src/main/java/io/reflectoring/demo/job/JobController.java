@@ -74,6 +74,14 @@ public class JobController {
                         PageRequest.of(0, 50))
                 .getContent();
         for (io.reflectoring.demo.provider.ProviderProfile p : nearby) {
+            /* Only providers who are available receive new-job alerts. */
+            if (p.getAvailability() == AvailabilityStatus.OFF_DUTY) {
+                continue;
+            }
+            /* Only providers who actually work in the job's trade. */
+            if (!p.offers(job.getTrade())) {
+                continue;
+            }
             User recipient = p.getUser();
             /* Each matching provider's own user only — never the job's customer/creator. */
             if (recipient == null || recipient == job.getCustomer()) {
@@ -83,7 +91,8 @@ public class JobController {
             if (recipientId != null && recipientId.equals(job.getCustomer().getId())) {
                 continue;
             }
-            notifications.notify(recipient, job, "New job: " + job.getTitle(),
+            notifications.notify(recipient, job,
+                    "New " + tradeLabel(job.getTrade()) + " job in " + job.getArea() + ": " + job.getTitle(),
                     job.getTitle() + " in " + job.getArea());
         }
     }
@@ -123,9 +132,10 @@ public class JobController {
     }
 
     /*
-     * The open-jobs board. Providers see every OPEN job (optionally filtered by
-     * one or more trades) except their own and jobs they already have an
-     * active booking on.
+     * The open-jobs board. A provider only ever sees OPEN jobs in their own
+     * registered trades — never other trades, even with no filter, an empty
+     * filter, or a trade they do not belong to. Multi-trade providers see jobs
+     * across all of their registered trades (and zero outside them).
      */
     @GetMapping("/open")
     public List<OpenJobResponse> open(@AuthenticationPrincipal Jwt jwt,
@@ -142,9 +152,26 @@ public class JobController {
                         .map(b -> b.getJob().getId())
                         .collect(Collectors.toSet());
 
-        List<Job> openJobs = (trade == null || trade.isEmpty())
-                ? jobs.findByStatusOrderByCreatedAtDesc(JobStatus.OPEN)
-                : jobs.findByStatusAndTradeInOrderByCreatedAtDesc(JobStatus.OPEN, trade);
+        /* Trades this provider is registered to work in (primary first). */
+        Set<Trade> allowedTrades = profile == null
+                ? Set.of()
+                : Set.copyOf(profile.getTrades());
+
+        /* Effective trades: the provider's own trades, narrowed by any
+         * explicitly requested trades they actually belong to. A request for
+         * a trade outside their set contributes nothing. */
+        Set<Trade> effectiveTrades;
+        if (trade == null || trade.isEmpty()) {
+            effectiveTrades = allowedTrades;
+        } else {
+            effectiveTrades = trade.stream()
+                    .filter(allowedTrades::contains)
+                    .collect(Collectors.toSet());
+        }
+
+        List<Job> openJobs = effectiveTrades.isEmpty()
+                ? List.of()
+                : jobs.findByStatusAndTradeInOrderByCreatedAtDesc(JobStatus.OPEN, effectiveTrades);
 
         return openJobs.stream()
                 .filter(j -> !j.getCustomer().getId().equals(me.getId()))
@@ -234,5 +261,11 @@ public class JobController {
         JobStatusHistory history = new JobStatusHistory();
         history.setStatus(status);
         job.getStatusHistory().add(history);
+    }
+
+    /* "PLUMBER" -> "Plumber", for readable notification titles. */
+    private static String tradeLabel(Trade trade) {
+        String name = trade.name().toLowerCase(java.util.Locale.ROOT);
+        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
 }

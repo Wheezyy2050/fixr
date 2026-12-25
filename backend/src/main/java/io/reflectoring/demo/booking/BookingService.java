@@ -451,6 +451,10 @@ public class BookingService {
         booking.getJob().setStatus(JobStatus.COMPLETED);
         jobs.save(booking.getJob());
         notifyStatus(booking, JobStatus.COMPLETED, null);
+        /* Clear stale provider workflow notifications for this completed job.
+         * Review/Verified Pro notifications and the customer's completion
+         * notification are left untouched. */
+        notifications.clearWorkflowNotificationsFor(providerUser, booking.getJob());
         return bookings.save(booking);
     }
 
@@ -475,6 +479,68 @@ public class BookingService {
             notifyCustomer(booking, "Booking cancelled",
                     "Your provider cancelled " + booking.getJob().getTitle() + ".");
         }
+        return saved;
+    }
+
+    /*
+     * A provider can release (withdraw from) their own active booking when the
+     * customer hasn't responded. The booking is cancelled (never hard-deleted)
+     * and the parent job is reopened to OPEN when no other active booking
+     * remains, so other matching pros can pick it up. Only the customer is
+     * notified — never the releasing provider.
+     */
+    @Transactional
+    public Booking release(User providerUser, Long bookingId, String reason) {
+        ProviderProfile me = profiles.findByUser(providerUser)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Create a provider profile first"));
+
+        Booking booking = bookings.findById(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Booking not found"));
+        if (!booking.getProvider().getId().equals(me.getId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not your booking");
+        }
+
+        if (booking.getStatus() == BookingStatus.CANCELLED
+                || booking.getStatus() == BookingStatus.DECLINED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This booking cannot be released.");
+        }
+        if (booking.getJob().getStatus() == JobStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A completed job cannot be released.");
+        }
+        boolean active = booking.getStatus() == BookingStatus.PENDING
+                || booking.getStatus() == BookingStatus.QUOTED
+                || booking.getStatus() == BookingStatus.ACCEPTED;
+        if (!active) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This booking is not active.");
+        }
+
+        Job job = booking.getJob();
+        booking.setStatus(BookingStatus.CANCELLED);
+        booking.setCancellationReason(reason == null ? null : reason.trim());
+        booking.setCancelledAt(Instant.now());
+
+        /* Reopen the parent job when no other active booking remains on it. */
+        boolean otherActive = bookings.existsByJobAndStatusIn(job,
+                List.of(BookingStatus.PENDING, BookingStatus.QUOTED, BookingStatus.ACCEPTED));
+        if (!otherActive) {
+            job.setStatus(JobStatus.OPEN);
+            jobs.save(job);
+        }
+
+        Booking saved = bookings.save(booking);
+
+        /* Customer-only notification: the provider who released is never notified. */
+        String providerName = providerDisplayName(booking);
+        String releaseReason = reason == null || reason.isBlank() ? "no response yet" : reason.trim();
+        notifyCustomer(booking,
+                providerName + " released " + job.getTitle(),
+                providerName + " released " + job.getTitle() + " — " + releaseReason
+                        + ". Your job is open again.");
+
         return saved;
     }
 

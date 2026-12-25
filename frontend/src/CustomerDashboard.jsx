@@ -65,7 +65,14 @@ export default function CustomerDashboard({ me, onLogout }) {
    * bell clear/read) must not overwrite fresher jobs or notification state. */
   const fetchSeq = useRef(0)
   const showSkeleton = useDelayedLoading(loading)
-  const unreadMessages = conversations.reduce((total, c) => total + (c.unreadCount ?? 0), 0)
+  /* Only conversations on jobs still shown inside My jobs count toward the
+   * unread-messages banner and the My jobs badge. Threads on COMPLETED /
+   * cancelled / released jobs live in Previous jobs (Profile) and must not
+   * inflate a badge on an empty active-jobs screen. */
+  const activeJobStatuses = useMemo(() => new Set(ACTIVE_JOB_STATUSES), [])
+  const unreadMessages = useMemo(() => conversations
+    .filter((c) => activeJobStatuses.has(c.jobStatus))
+    .reduce((total, c) => total + (c.unreadCount ?? 0), 0), [conversations, activeJobStatuses])
   const unreadNotifications = notifications.filter((n) => !n.read).length
   const activeJobs = useMemo(() => jobs
     .filter((job) => ACTIVE_JOB_STATUSES.includes(job.status))
@@ -130,6 +137,19 @@ export default function CustomerDashboard({ me, onLogout }) {
     window.addEventListener('fixr:notifications-changed', onChanged)
     return () => window.removeEventListener('fixr:notifications-changed', onChanged)
   }, [])
+
+  /* Opening a conversation marks its incoming messages as read. Refresh at
+   * once so the CustomerHome banner and the My jobs badge stay in step with
+   * the just-read thread instead of waiting for the next poll. */
+  useEffect(() => {
+    const onMessagesRead = () => {
+      if (!getToken()) return
+      fetchSeq.current += 1
+      refresh()
+    }
+    window.addEventListener('fixr:messages-read', onMessagesRead)
+    return () => window.removeEventListener('fixr:messages-read', onMessagesRead)
+  }, [refresh])
 
   function scrollToPreviousJobs() {
     requestAnimationFrame(() => requestAnimationFrame(() =>

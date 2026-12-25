@@ -78,7 +78,11 @@ export default function ChatView({ jobId, providerId, role, onBack }) {
         setMessages(page.items)
         setHasMore(page.hasMore)
         setReadUpTo(page.readUpTo)
-        api(`/conversations/${c.id}/read`, { method: 'POST' }).catch(() => null)
+        api(`/conversations/${c.id}/read`, { method: 'POST' })
+          .then(() => window.dispatchEvent(new CustomEvent('fixr:messages-read', {
+            detail: { conversationId: c.id },
+          })))
+          .catch(() => null)
       })
       .catch(() => {
         if (!cancelled) setError("We couldn't open this chat. It may no longer be available.")
@@ -105,7 +109,11 @@ export default function ChatView({ jobId, providerId, role, onBack }) {
       if (page.items.length > 0) {
         setMessages((prev) => [...prev, ...page.items.filter((m) => !prev.some((p) => p.id === m.id))])
         if (page.items.some((m) => !m.mine)) {
-          api(`/conversations/${conversation.id}/read`, { method: 'POST' }).catch(() => null)
+          api(`/conversations/${conversation.id}/read`, { method: 'POST' })
+            .then(() => window.dispatchEvent(new CustomEvent('fixr:messages-read', {
+              detail: { conversationId: conversation.id },
+            })))
+            .catch(() => null)
         }
       }
     } catch {

@@ -68,6 +68,7 @@ public class SecurityConfig {
                         "/api/bookings/*/accept",
                         "/api/bookings/*/decline",
                         "/api/bookings/*/price").hasRole("PROVIDER")
+                .requestMatchers(HttpMethod.POST, "/api/bookings/*/release").hasRole("PROVIDER")
                 .requestMatchers(HttpMethod.GET, "/api/images/**").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/providers/me/verification",

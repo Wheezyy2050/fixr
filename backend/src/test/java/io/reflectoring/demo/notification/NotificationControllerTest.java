@@ -183,4 +183,39 @@ class NotificationControllerTest {
         verify(notifications, never()).deleteByUser(provider);
         verify(notifications, never()).delete(any());
     }
+
+    @Test
+    void providerCanDeleteTheirOwnNotification() {
+        Notification own = notification(provider, "Pro one", false);
+        when(notifications.findById(any())).thenReturn(Optional.of(own));
+
+        controller.delete(jwtProvider, 7L);
+
+        verify(notifications).delete(own);
+    }
+
+    @Test
+    void providerDeletingAnotherUsersNotificationIsNotFoundAndDoesNotDelete() {
+        Notification otherUsers = notification(customerA, "A one", false);
+        when(notifications.findById(any())).thenReturn(Optional.of(otherUsers));
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> controller.delete(jwtProvider, 99L));
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        verify(notifications, never()).delete(any());
+    }
+
+    @Test
+    void providerDeleteAllClearsOnlyProvidersRows() {
+        when(notifications.deleteByUser(provider)).thenReturn(3L);
+
+        NotificationController.Deleted result = controller.deleteAll(jwtProvider);
+
+        assertEquals(3L, result.deleted());
+        verify(notifications).deleteByUser(provider);
+        verify(notifications, never()).deleteByUser(customerA);
+        verify(notifications, never()).deleteByUser(customerB);
+        verify(notifications, never()).delete(any());
+    }
 }

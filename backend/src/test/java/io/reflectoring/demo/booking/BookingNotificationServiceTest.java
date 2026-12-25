@@ -118,6 +118,17 @@ class BookingNotificationServiceTest {
     }
 
     @Test
+    void completingBookingClearsProviderWorkflowNotificationsButKeepsReviewAndCustomerNotice() {
+        service.complete(providerUser, 12L, "123456", null);
+
+        /* The customer's completion notification is sent so they can rate. */
+        verify(notifications).notify(eq(customer), eq(job), eq("Job completed"), contains(job.getTitle()));
+        verifyNeverNotifiesProviderUser();
+        /* Stale provider workflow notifications for this job are cleared. */
+        verify(notifications).clearWorkflowNotificationsFor(eq(providerUser), eq(job));
+    }
+
+    @Test
     void directBookingRequestNotifiesTargetedProviderOnly() {
         job.setStatus(JobStatus.OPEN);
         when(jobs.findById(anyLong())).thenReturn(Optional.of(job));

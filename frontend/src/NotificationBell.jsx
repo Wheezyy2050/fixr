@@ -15,8 +15,7 @@ import { Alert, Button, Card, IconButton } from './ui'
  * 'fixr:notifications-changed' so the dashboard summary row updates at once,
  * and dashboard polls arrive back as 'fixr:notifications-updated'.
  */
-export default function NotificationBell({ role } = {}) {
-  const isCustomer = role === 'CUSTOMER'
+export default function NotificationBell() {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -263,7 +262,7 @@ export default function NotificationBell({ role } = {}) {
                   {markingAll ? 'Marking…' : 'Mark all read'}
                 </Button>
               )}
-              {isCustomer && items.length > 0 && (
+              {items.length > 0 && (
                 <Button
                   variant="secondary"
                   aria-busy={clearingAll}
@@ -331,7 +330,7 @@ export default function NotificationBell({ role } = {}) {
                           <span className="sr-only">Unread</span>
                         </span>
                       )}
-                      {isCustomer && (
+                      (
                         <button
                           type="button"
                           aria-label="Clear notification"
@@ -343,7 +342,7 @@ export default function NotificationBell({ role } = {}) {
                         >
                           <span aria-hidden="true">&times;</span>
                         </button>
-                      )}
+                      )
                     </div>
                   </div>
                   <Button

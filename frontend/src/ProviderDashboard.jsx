@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { Briefcase, House, Inbox, User } from 'lucide-react'
 import { api, getToken } from './api'
 import AppShell from './AppShell'
@@ -122,6 +122,24 @@ export default function ProviderDashboard({ me, onLogout }) {
   const [listError, setListError] = useState('')
   const [requestsNotice, setRequestsNotice] = useState('')
   const [busyId, setBusyId] = useState(null)
+  /* Browser alerts: off by default, persisted in localStorage. */
+  const [browserAlerts, setBrowserAlerts] = useState(() => {
+    try {
+      return localStorage.getItem('fixr_browser_alerts') === 'true'
+    } catch {
+      return false
+    }
+  })
+  const [notificationPermission, setNotificationPermission] = useState(() => {
+    if (typeof Notification === 'undefined') return 'unsupported'
+    return Notification.permission
+  })
+  /* Dedup set so an existing alert never re-fires across polls. */
+  const notifiedIds = useRef(new Set(
+    (() => { try { return JSON.parse(localStorage.getItem('fixr_notified_ids') ?? '[]') } catch { return [] } })()
+  ))
+  /* Inline release confirmation: { booking, reason } or null. */
+  const [releaseDialog, setReleaseDialog] = useState(null)
   const [quoteTemplate, setQuoteTemplate] = useState({
     name: '',
     callOutFee: '',
@@ -138,6 +156,91 @@ export default function ProviderDashboard({ me, onLogout }) {
       .then(setReviewSummary)
       .catch(() => null)
   }, [])
+
+  /* Request browser notification permission when the provider enables alerts. */
+  useEffect(() => {
+    if (!browserAlerts || typeof Notification === 'undefined') return
+    if (Notification.permission === 'default') {
+      Notification.requestPermission().then(setNotificationPermission)
+    }
+  }, [browserAlerts])
+
+  /* Short Web Audio chime — optional, muted by default in the sense that it
+   * only sounds when browser alerts are enabled and permission is granted. */
+  function playChime() {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext
+      if (!AudioContext) return
+      const ctx = new AudioContext()
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.setValueAtTime(880, ctx.currentTime)
+      osc.frequency.exponentialRampToValueAtTime(440, ctx.currentTime + 0.15)
+      gain.gain.setValueAtTime(0.1, ctx.currentTime)
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.15)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start()
+      osc.stop(ctx.currentTime + 0.15)
+      ctx.close()
+    } catch {
+      /* Chime is optional; silence is acceptable. */
+    }
+  }
+
+  /* Fire a desktop notification (and chime) for a brand-new unread job alert. */
+  const triggerBrowserAlert = useCallback((notification) => {
+    if (!browserAlerts || typeof Notification === 'undefined') return
+    if (notificationPermission !== 'granted') return
+    if (notifiedIds.current.has(notification.id)) return
+    notifiedIds.current.add(notification.id)
+    try {
+      localStorage.setItem('fixr_notified_ids', JSON.stringify([...notifiedIds.current]))
+    } catch {
+      /* localStorage dedup is best-effort. */
+    }
+    new Notification(notification.title, {
+      body: notification.message,
+      icon: '/favicon.ico',
+    })
+    playChime()
+  }, [browserAlerts, notificationPermission])
+
+  /* Open the inline release confirmation for a booking. */
+  function openReleaseDialog(booking) {
+    setReleaseDialog({ booking, reason: '' })
+  }
+
+  function cancelRelease() {
+    setReleaseDialog(null)
+  }
+
+  /* Provider releases their own active booking (customer hasn't responded). */
+  async function confirmRelease() {
+    if (!releaseDialog) return
+    const { booking, reason } = releaseDialog
+    setBusyId(booking.id)
+    try {
+      const params = new URLSearchParams()
+      if (reason && reason.trim()) params.set('reason', reason.trim())
+      await api(`/bookings/${booking.id}/release?${params}`, { method: 'POST' })
+      setReleaseDialog(null)
+      setRequestsNotice('Job released. It has moved to Previous jobs.')
+      await refreshRequests()
+      await refreshNotifications()
+    } catch (err) {
+      setListError(
+        err.status === 409
+          ? 'This booking can no longer be released.'
+          : err.status === 403
+            ? err.message
+            : "We couldn't release the job. Try again."
+      )
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -195,6 +298,7 @@ export default function ProviderDashboard({ me, onLogout }) {
 
   const refreshNotifications = useCallback(async () => {
     const tokenAtStart = getToken()
+    const previousIds = new Set(notifications.map((n) => n.id))
     try {
       const data = await api('/notifications')
       /* Ignore a late response from a prior signed-in user. */
@@ -203,12 +307,16 @@ export default function ProviderDashboard({ me, onLogout }) {
         window.dispatchEvent(new CustomEvent('fixr:notifications-updated', {
           detail: { items: data },
         }))
+        /* Browser alerts for brand-new unread job notifications. */
+        data.forEach((n) => {
+          if (!n.read && !previousIds.has(n.id)) triggerBrowserAlert(n)
+        })
       }
     } catch {
       return null
     }
     return null
-  }, [])
+  }, [notifications, triggerBrowserAlert])
 
   /* Bell read/clear actions publish their confirmed list; adopt it at once. */
   useEffect(() => {
@@ -458,10 +566,19 @@ export default function ProviderDashboard({ me, onLogout }) {
     (b) => b.status === 'ACCEPTED' || b.jobStatus === 'COMPLETED'
   )
   const hasQuoteValue = quotedBookings.some(
-    (b) => b.callOutFee != null || b.labor != null || b.parts != null
+    (b) =>
+      b.callOutFee != null ||
+      b.labor != null ||
+      b.parts != null ||
+      b.agreedPrice != null
   )
   const quotedValue = quotedBookings.reduce(
-    (sum, b) => sum + Number(b.callOutFee ?? 0) + Number(b.labor ?? 0) + Number(b.parts ?? 0),
+    (sum, b) =>
+      sum +
+      Number(b.callOutFee ?? 0) +
+      Number(b.labor ?? 0) +
+      Number(b.parts ?? 0) +
+      Number(b.agreedPrice ?? 0),
     0
   )
   const rating =
@@ -531,7 +648,15 @@ export default function ProviderDashboard({ me, onLogout }) {
       ) : (
         <div className="space-y-4">
           {tab === 'home' && (
-            <ProviderHome
+            <>
+              {availability === 'OFF_DUTY' && (
+                <Card className="space-y-2 border-line bg-surface-soft">
+                  <p className="text-sm text-ink-muted">
+                    You're off-duty — switch to Online to receive new job alerts.
+                  </p>
+                </Card>
+              )}
+              <ProviderHome
               me={user}
               profile={profile}
               hasProfile={hasProfile}
@@ -545,13 +670,23 @@ export default function ProviderDashboard({ me, onLogout }) {
               onNavigate={changeTab}
               onOpenNotifications={openNotifications}
             />
+            </>
           )}
           {tab === 'open' && (
-            <OpenJobs
-              profileTrades={hasProfile ? profile.trades : []}
-              quoteTemplates={quoteTemplates}
-              onClaimed={openJobClaimed}
-            />
+            <>
+              {availability === 'OFF_DUTY' && (
+                <Card className="space-y-2 border-line bg-surface-soft">
+                  <p className="text-sm text-ink-muted">
+                    You're off-duty — switch to Online to receive new job alerts.
+                  </p>
+                </Card>
+              )}
+              <OpenJobs
+                profileTrades={hasProfile ? profile.trades : []}
+                quoteTemplates={quoteTemplates}
+                onClaimed={openJobClaimed}
+              />
+            </>
           )}
           {tab === 'profile' && (
             <section className="space-y-4">
@@ -626,6 +761,51 @@ export default function ProviderDashboard({ me, onLogout }) {
                         { value: 'OFF_DUTY', label: 'Off-duty' },
                       ]}
                     />
+                  </div>
+                </Card>
+              )}
+
+              {hasProfile && (
+                <Card className="space-y-3">
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm font-semibold">Browser alerts</p>
+                      <p className="text-sm text-ink-muted">
+                        Get a desktop notification (with optional chime) when a new
+                        job alert arrives while you're on Fixr.
+                      </p>
+                    </div>
+                    <label className="flex cursor-pointer items-center gap-3 rounded-md border border-control bg-surface px-4 py-2">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={browserAlerts}
+                        onChange={(e) => {
+                          setBrowserAlerts(e.target.checked)
+                          try {
+                            localStorage.setItem(
+                              'fixr_browser_alerts',
+                              String(e.target.checked)
+                            )
+                          } catch {
+                            /* localStorage is best-effort. */
+                          }
+                        }}
+                        className="size-6 shrink-0 accent-accent"
+                        disabled={typeof Notification === 'undefined'}
+                      />
+                      <span className="text-sm text-ink">
+                        {browserAlerts ? 'On' : 'Off'}
+                      </span>
+                      {notificationPermission === 'granted' && (
+                        <span className="text-xs text-ink-muted">Permission granted</span>
+                      )}
+                      {notificationPermission === 'denied' && (
+                        <span className="text-xs text-ink-muted">
+                          Permission denied — enable in browser settings
+                        </span>
+                      )}
+                    </label>
                   </div>
                 </Card>
               )}
@@ -843,7 +1023,8 @@ export default function ProviderDashboard({ me, onLogout }) {
           )}
 
           {tab === 'requests' && (
-            <section className="space-y-4">
+            <>
+              <section className="space-y-4">
               <PageHeader
                 eyebrow="Your work"
                 title="Booking requests"
@@ -985,6 +1166,22 @@ export default function ProviderDashboard({ me, onLogout }) {
                           </div>
                         )}
 
+                        {/* Release job: calm outline action, clearly separate from teal Finish job.
+                         * Shown when the customer hasn't agreed to a price yet. */}
+                        {(['PENDING', 'QUOTED', 'ACCEPTED'].includes(b.status)
+                          && !['COMPLETED', 'CANCELLED', 'DISPUTED'].includes(b.jobStatus)
+                          && b.agreedPriceStatus !== 'APPROVED') && (
+                          <Button
+                            variant="outline"
+                            className="w-full"
+                            aria-busy={busyId === b.id}
+                            disabled={busyId !== null && busyId !== b.id}
+                            onClick={() => openReleaseDialog(b)}
+                          >
+                            Release job
+                          </Button>
+                        )}
+
                         <ProviderBookingActions
                           booking={b}
                           quoteTemplates={quoteTemplates}
@@ -1030,6 +1227,44 @@ export default function ProviderDashboard({ me, onLogout }) {
                 })}
               </ul>
             </section>
+
+            {releaseDialog && (
+              <Card className="space-y-3 rounded-md border-line bg-surface">
+                <h3 className="text-base font-semibold">Release this job?</h3>
+                <p className="text-sm text-ink-muted">
+                  It will move to Previous jobs. The customer will be notified that
+                  you released it, and the job will open again for other pros.
+                </p>
+                <Field label="Reason (optional)">
+                  <Textarea
+                    value={releaseDialog.reason}
+                    onChange={(e) =>
+                      setReleaseDialog({ ...releaseDialog, reason: e.target.value })
+                    }
+                    placeholder="Customer did not respond"
+                    maxLength={300}
+                    rows={2}
+                  />
+                </Field>
+                {listError && <Alert>{listError}</Alert>}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Button
+                    variant="outline"
+                    onClick={cancelRelease}
+                  >
+                    Keep job
+                  </Button>
+                  <Button
+                    aria-busy={busyId === releaseDialog.booking.id}
+                    disabled={busyId !== null && busyId !== releaseDialog.booking.id}
+                    onClick={confirmRelease}
+                  >
+                    Confirm release
+                  </Button>
+                </div>
+              </Card>
+            )}
+            </>
           )}
         </div>
       )}

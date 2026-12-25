@@ -15,7 +15,6 @@ import { ActionDot, Alert, Button, Card, Field, Input, Select } from './ui'
  */
 export default function OpenJobCard({
   job,
-  profileTrades = [],
   quoteTemplates = [],
   onClaimed,
   showActionState = true,
@@ -26,9 +25,6 @@ export default function OpenJobCard({
   const [quote, setQuote] = useState(EMPTY_QUOTE)
   const [quoteError, setQuoteError] = useState('')
   const [error, setError] = useState('')
-
-  const hasTrades = profileTrades.length > 0
-  const wrongTrade = hasTrades && !profileTrades.includes(job.trade)
 
   async function accept() {
     if (busy) return
@@ -123,12 +119,7 @@ export default function OpenJobCard({
           <h3 className="min-w-0 flex-1 text-base font-semibold leading-snug">
             {sentenceCase(job.title)}
           </h3>
-          {showActionState &&
-            (wrongTrade || !hasTrades ? (
-              <ActionDot muted />
-            ) : (
-              <ActionDot />
-            ))}
+          {showActionState && <ActionDot />}
         </div>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-muted">
           <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-ink ring-1 ring-inset ring-accent/10">
@@ -223,19 +214,13 @@ export default function OpenJobCard({
         </form>
       ) : (
         <>
-          {wrongTrade && (
-            <p className="text-sm text-ink-muted">
-              This job is for a {tradeLabel(job.trade)}. You can browse it, but you can only accept
-              or quote jobs in your {profileTrades.length === 1 ? 'trade' : 'trades'}.
-            </p>
-          )}
           {error && <Alert>{error}</Alert>}
           <div className="grid gap-3 sm:grid-cols-2">
             <Button
               type="button"
               onClick={accept}
               aria-busy={busy === 'accept'}
-              disabled={Boolean(busy) || wrongTrade}
+              disabled={Boolean(busy)}
             >
               <Check className="size-5" aria-hidden="true" />
               {busy === 'accept' ? 'Accepting...' : 'Accept job'}
@@ -244,7 +229,7 @@ export default function OpenJobCard({
               type="button"
               variant="outline"
               onClick={startQuote}
-              disabled={Boolean(busy) || wrongTrade}
+              disabled={Boolean(busy)}
             >
               <Send className="size-5" aria-hidden="true" />
               Send a quote

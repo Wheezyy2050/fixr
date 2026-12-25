@@ -26,6 +26,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     boolean existsByJobAndProviderAndStatus(Job job, ProviderProfile provider, BookingStatus status);
 
+    /* True when any booking on this job is in one of the given statuses. */
+    boolean existsByJobAndStatusIn(Job job, Collection<BookingStatus> statuses);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.id = :id")
     Optional<Booking> findByIdForUpdate(@Param("id") Long id);

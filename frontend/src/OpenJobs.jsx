@@ -1,33 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { api } from './api'
-import { OPEN_JOB_FILTERS, TRADES } from './constants'
+import { tradeLabel } from './constants'
 import { usePolling } from './hooks'
 import OpenJobCard from './OpenJobCard'
 import { JobCardSkeleton, SkeletonList } from './Skeletons'
 import { Alert, Button, Card, PageHeader, Select } from './ui'
 
 /*
- * Provider-side board of unassigned customer jobs. Taking a job creates a
- * booking, so the accepted/claimed job then lives in the Requests tab.
+ * Provider-side board of unassigned customer jobs. The backend already
+ * restricts results strictly to this provider's registered trades (never
+ * other trades, not even with ALL or no filter), so nothing here leaks
+ * cross-trade. Taking a job creates a booking, so the accepted/claimed job
+ * then lives in the Requests tab.
  */
 export default function OpenJobs({ profileTrades = [], quoteTemplates = [], onClaimed }) {
-  const [filter, setFilter] = useState('ALL')
+  const [filter, setFilter] = useState(profileTrades.length > 0 ? profileTrades[0] : '')
   const [jobs, setJobs] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const requestId = useRef(0)
 
   const hasTrades = profileTrades.length > 0
+  const multiTrade = profileTrades.length > 1
+  const singleTrade = profileTrades.length === 1
+  const selectedTrade = filter || (singleTrade ? profileTrades[0] : '')
+
   const queryFor = (nextFilter) => {
-    const values = nextFilter === 'ALL' ? [] : nextFilter === 'MINE' ? profileTrades : [nextFilter]
+    const values = nextFilter === '' || !hasTrades ? [] : [nextFilter]
     const params = new URLSearchParams()
     values.forEach((value) => params.append('trade', value))
     const query = params.toString()
     return query ? `?${query}` : ''
   }
   const tradeParam = queryFor(filter)
-  const matching = Boolean(tradeParam)
 
   const load = useCallback(
     async ({ silent = false } = {}) => {
@@ -79,12 +85,11 @@ export default function OpenJobs({ profileTrades = [], quoteTemplates = [], onCl
 
   usePolling(() => load({ silent: true }), 30000)
 
-  const selectedTrade = TRADES.some((t) => t.value === filter) ? filter : ''
-  const noJobsSuffix = !matching
-    ? ''
-    : filter === 'MINE'
-      ? ' in your trades'
-      : ' for this trade'
+  const noJobsSuffix = singleTrade
+    ? ` ${tradeLabel(profileTrades[0])} jobs`
+    : selectedTrade
+      ? ` ${tradeLabel(selectedTrade)} jobs`
+      : ''
 
   return (
     <section className="space-y-4">
@@ -106,40 +111,30 @@ export default function OpenJobs({ profileTrades = [], quoteTemplates = [], onCl
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter open jobs">
-        <div className="inline-flex gap-1 rounded-full border border-line bg-surface-soft/60 p-1">
-          {OPEN_JOB_FILTERS.map((item) => (
-            <Button
-              key={item.value}
-              type="button"
-              variant={filter === item.value ? 'primary' : 'ghost'}
-              aria-pressed={filter === item.value}
-              disabled={item.value === 'MINE' && !hasTrades}
-              onClick={() => changeFilter(item.value)}
-              className="min-h-12 rounded-full px-4 text-sm"
-            >
-              {item.value === 'MINE' && profileTrades.length > 1 ? 'My trades' : item.label}
-            </Button>
-          ))}
-        </div>
-        <div className="w-full sm:w-56">
+      {singleTrade ? (
+        <p className="text-sm text-ink-muted">
+          Open {tradeLabel(profileTrades[0])} jobs
+        </p>
+      ) : multiTrade && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter open jobs">
+          <span className="text-xs text-ink-muted">Show</span>
           <Select
-            aria-label="Filter by a specific trade"
+            aria-label="Filter by one of your trades"
             value={selectedTrade}
-            onChange={(e) => changeFilter(e.target.value || 'ALL')}
+            onChange={(e) => changeFilter(e.target.value || profileTrades[0])}
+            className="w-48"
           >
-            <option value="">All trades</option>
-            {TRADES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
+            {profileTrades.map((trade) => (
+              <option key={trade} value={trade}>
+                {tradeLabel(trade)}
               </option>
             ))}
           </Select>
         </div>
-      </div>
+      )}
 
       {!hasTrades && (
-        <Alert tone="info">Add your trades in Profile to use the My trades filter.</Alert>
+        <Alert tone="info">Add your trades in Profile to see open jobs.</Alert>
       )}
       {error && <Alert>{error}</Alert>}
 
@@ -149,7 +144,7 @@ export default function OpenJobs({ profileTrades = [], quoteTemplates = [], onCl
         </SkeletonList>
       ) : jobs.length === 0 ? (
         <Card className="space-y-3 text-center">
-          <h3 className="text-base font-semibold">No open jobs{noJobsSuffix} yet</h3>
+          <h3 className="text-base font-semibold">No open{noJobsSuffix} yet</h3>
           <p className="text-sm text-ink-muted">
             New jobs from customers appear here as soon as they are posted.
           </p>
@@ -163,7 +158,6 @@ export default function OpenJobs({ profileTrades = [], quoteTemplates = [], onCl
             <li key={job.id} className="min-w-0">
               <OpenJobCard
                 job={job}
-                profileTrades={profileTrades}
                 quoteTemplates={quoteTemplates}
                 onClaimed={onClaimed}
                 className="h-full"

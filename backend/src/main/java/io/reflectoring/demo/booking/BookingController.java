@@ -122,6 +122,14 @@ public class BookingController {
         return toResponse(service.cancel(currentUser(jwt), id, reason), true);
     }
 
+    /* Provider-only: release/withdraw from their own active booking. */
+    @PostMapping("/{id}/release")
+    public BookingResponse release(@AuthenticationPrincipal Jwt jwt,
+                                   @PathVariable Long id,
+                                   @RequestParam(required = false) String reason) {
+        return toResponse(service.release(currentUser(jwt), id, reason), false);
+    }
+
     @PatchMapping("/{id}/reopen")
     public BookingResponse reopen(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
         return toResponse(service.reopen(currentUser(jwt), id), true);
