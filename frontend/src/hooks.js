@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getToken } from './api'
+import { apiUrl, getToken } from './api'
 
 const round2 = (n) => Math.round(n * 100) / 100
 
@@ -144,7 +144,7 @@ export function useAuthedImage(url) {
     const controller = new AbortController()
     const token = getToken()
 
-    fetch(url, {
+    fetch(apiUrl(url), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       signal: controller.signal,
     })

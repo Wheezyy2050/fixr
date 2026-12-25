@@ -1,3 +1,10 @@
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+
+export function apiUrl(path) {
+  if (!path) return path
+  if (/^https?:\/\/|^blob:|^data:/i.test(path)) return path
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`
+}
 export function getToken() {
   return sessionStorage.getItem('fixr_token')
 }
@@ -11,7 +18,7 @@ export function setToken(token) {
 export async function api(path, { method = 'GET', body } = {}) {
   const token = getToken()
   const isForm = body instanceof FormData
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(apiUrl(`/api${path}`), {
     method,
     headers: {
       ...(body && !isForm ? { 'Content-Type': 'application/json' } : {}),
@@ -49,7 +56,7 @@ export async function openFile(path) {
   const win = window.open('', '_blank')
   try {
     const token = getToken()
-    const res = await fetch(`/api${path}`, {
+    const res = await fetch(apiUrl(`/api${path}`), {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
     if (res.status === 401 && token) {
@@ -71,7 +78,7 @@ export async function openFile(path) {
  */
 export async function downloadFile(path, filename) {
   const token = getToken()
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(apiUrl(`/api${path}`), {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
   if (!res.ok) throw new Error(`Request failed (${res.status})`)

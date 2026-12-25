@@ -1,0 +1,7 @@
+target/
+uploads/
+private-uploads/
+verification-uploads/
+.env
+.env.*
+*.log
