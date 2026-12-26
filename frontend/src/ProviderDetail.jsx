@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, Heart, Share2, Star } from 'lucide-react'
-import { api } from './api'
+import { api, apiUrl } from './api'
 import BookingForm from './BookingForm'
 import { tradesLabel } from './constants'
 import { formatCurrency, formatDate, titleCase } from './format'
@@ -441,9 +441,9 @@ export default function ProviderDetail({ providerId, jobs = [], bookings = [], o
                   <h3 className="text-lg font-semibold">Portfolio</h3>
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {provider.portfolioPhotoUrls.map((url) => (
-                      <a key={url} href={url} target="_blank" rel="noreferrer">
+                      <a key={url} href={apiUrl(url)} target="_blank" rel="noreferrer">
                         <img
-                          src={url}
+                          src={apiUrl(url)}
                           alt={`Work sample from ${provider.fullName}`}
                           loading="lazy"
                           className="aspect-square w-full rounded-md border border-line object-cover"

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ImagePlus, Send, X } from 'lucide-react'
-import { api } from './api'
+import { api, apiUrl } from './api'
 import { formatTime } from './format'
 import { useDelayedLoading, usePolling } from './hooks'
 import { ChatThreadSkeleton, LoadingRegion } from './Skeletons'
@@ -31,9 +31,9 @@ function Bubble({ message, status }) {
         {message.attachmentUrls.length > 0 && (
           <div className="mt-2 grid grid-cols-2 gap-2 first:mt-0">
             {message.attachmentUrls.map((url) => (
-              <a key={url} href={url} target="_blank" rel="noreferrer">
+              <a key={url} href={apiUrl(url)} target="_blank" rel="noreferrer">
                 <img
-                  src={url}
+                  src={apiUrl(url)}
                   alt="Photo in this chat"
                   loading="lazy"
                   className="aspect-square w-full rounded-md object-cover"

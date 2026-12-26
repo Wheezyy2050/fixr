@@ -12,7 +12,7 @@ import {
   MessageSquare,
 } from 'lucide-react'
 import { tradeLabel, tradesLabel } from './constants'
-import { api } from './api'
+import { api, apiUrl } from './api'
 import { bookingPriceText, buildWhatsAppUrl, supportWhatsappNumber } from './whatsapp'
 import {
   CUSTOMER_BOOKING_STATUS,
@@ -713,9 +713,9 @@ export default function JobCard({
           {job.photoUrls?.length > 0 && (
             <div className="grid grid-cols-4 gap-2">
               {job.photoUrls.map((url) => (
-                <a key={url} href={url} target="_blank" rel="noreferrer">
+                <a key={url} href={apiUrl(url)} target="_blank" rel="noreferrer">
                   <img
-                    src={url}
+                    src={apiUrl(url)}
                     alt="Photo of the problem"
                     loading="lazy"
                     className="aspect-square w-full rounded-md border border-line object-cover"
@@ -825,9 +825,9 @@ export default function JobCard({
                             <p className="text-sm font-semibold">Completion photos</p>
                             <div className="grid grid-cols-4 gap-2">
                               {r.completionPhotoUrls.map((url) => (
-                                <a key={url} href={url} target="_blank" rel="noreferrer">
+                                <a key={url} href={apiUrl(url)} target="_blank" rel="noreferrer">
                                   <img
-                                    src={url}
+                                    src={apiUrl(url)}
                                     alt="Photo of the finished work"
                                     loading="lazy"
                                     className="aspect-square w-full rounded-md border border-line object-cover"

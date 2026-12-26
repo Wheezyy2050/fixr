@@ -1,6 +1,6 @@
 ﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { Briefcase, House, Inbox, User } from 'lucide-react'
-import { api, getToken } from './api'
+import { api, apiUrl, getToken } from './api'
 import AppShell from './AppShell'
 import ChatView from './ChatView'
 import DisplayNameEditor from './DisplayNameEditor'
@@ -1115,9 +1115,9 @@ export default function ProviderDashboard({ me, onLogout }) {
                         {b.jobPhotoUrls?.length > 0 && (
                           <div className="grid grid-cols-4 gap-2">
                             {b.jobPhotoUrls.map((url) => (
-                              <a key={url} href={url} target="_blank" rel="noreferrer">
+                              <a key={url} href={apiUrl(url)} target="_blank" rel="noreferrer">
                                 <img
-                                  src={url}
+                                  src={apiUrl(url)}
                                   alt="Photo of the problem"
                                   loading="lazy"
                                   className="aspect-square w-full rounded-md border border-line object-cover"
@@ -1134,9 +1134,9 @@ export default function ProviderDashboard({ me, onLogout }) {
                             <p className="text-sm font-semibold">Completion photos</p>
                             <div className="grid grid-cols-4 gap-2">
                               {b.completionPhotoUrls.map((url) => (
-                                <a key={url} href={url} target="_blank" rel="noreferrer">
+                                <a key={url} href={apiUrl(url)} target="_blank" rel="noreferrer">
                                   <img
-                                    src={url}
+                                    src={apiUrl(url)}
                                     alt="Photo of the finished work"
                                     loading="lazy"
                                     className="aspect-square w-full rounded-md border border-line object-cover"
