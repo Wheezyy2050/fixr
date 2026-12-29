@@ -13,6 +13,8 @@ import java.util.Optional;
 
 public interface MessageRepository extends JpaRepository<Message, Long> {
 
+    List<Message> findBySender(User sender);
+
     List<Message> findByConversationAndIdLessThanOrderByIdDesc(Conversation conversation, Long before, Pageable pageable);
 
     List<Message> findByConversationAndIdGreaterThanOrderByIdAsc(Conversation conversation, Long after, Pageable pageable);

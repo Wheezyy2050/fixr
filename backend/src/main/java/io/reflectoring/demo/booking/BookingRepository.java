@@ -17,6 +17,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByJobCustomerOrderByCreatedAtDesc(User customer);
 
+    List<Booking> findByJob(Job job);
+
     List<Booking> findByProviderOrderByCreatedAtDesc(ProviderProfile provider);
 
     boolean existsByJobAndProviderAndStatusIn(Job job, ProviderProfile provider,

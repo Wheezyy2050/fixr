@@ -1,5 +1,6 @@
 package io.reflectoring.demo.auth;
 
+import io.reflectoring.demo.user.AccountDeletionService;
 import io.reflectoring.demo.user.User;
 import io.reflectoring.demo.user.UserRepository;
 import jakarta.validation.Valid;
@@ -16,9 +17,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class MeController {
 
     private final UserRepository users;
+    private final AccountDeletionService deletion;
 
-    public MeController(UserRepository users) {
+    public MeController(UserRepository users, AccountDeletionService deletion) {
         this.users = users;
+        this.deletion = deletion;
     }
 
     public record Me(Long id, String email, String role, String fullName) {}
@@ -56,6 +59,19 @@ public class MeController {
         user.setFullName(name);
         users.save(user);
         return new Me(user.getId(), user.getEmail(), roleOf(user, jwt), user.getFullName());
+    }
+
+    /**
+     * POPIA erasure: irreversibly anonymizes the authenticated account and
+     * deletes its files. Changing the email invalidates the current JWT on the
+     * next request, so the client signs out and wipes secure storage.
+     */
+    @DeleteMapping("/api/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteAccount(@AuthenticationPrincipal Jwt jwt) {
+        User user = users.findByEmail(jwt.getSubject())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Unknown user"));
+        deletion.delete(user);
     }
 
     /*

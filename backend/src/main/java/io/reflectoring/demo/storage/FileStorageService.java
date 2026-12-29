@@ -61,10 +61,13 @@ public class FileStorageService {
         return p;
     }
 
-    private void deleteQuietly(String filename) {
+    /** Removes one legacy/chat attachment if it exists; traversal is rejected. */
+    public void deleteQuietly(String filename) {
+        if (filename == null || filename.isBlank()) return;
         try {
-            Files.deleteIfExists(root.resolve(filename));
-        } catch (IOException ignored) {
+            Path path = path(filename);
+            Files.deleteIfExists(path);
+        } catch (IOException | ResponseStatusException ignored) {
         }
     }
 

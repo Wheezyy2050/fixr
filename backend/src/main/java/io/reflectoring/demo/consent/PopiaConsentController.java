@@ -50,11 +50,11 @@ public class PopiaConsentController {
     /** Grant (or re-grant) consent for a purpose. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public PopiaConsent grant(@AuthenticationPrincipal Jwt jwt,
-                              @Valid @RequestBody GrantConsentRequest request) {
+    public SafeConsentView grant(@AuthenticationPrincipal Jwt jwt,
+                                 @Valid @RequestBody GrantConsentRequest request) {
         User user = currentUser(jwt);
         PopiaConsent.ConsentType type = parseType(request.consentType());
-        return service.grantConsent(user.getId(), type, request.purpose());
+        return new SafeConsentView(service.grantConsent(user.getId(), type, request.purpose()));
     }
 
     /** Withdraw active consent for a purpose, halting further automated processing. */
@@ -69,9 +69,11 @@ public class PopiaConsentController {
 
     /** Full consent history for the logged-in user (audit-friendly view). */
     @GetMapping("/history")
-    public List<PopiaConsent> history(@AuthenticationPrincipal Jwt jwt) {
+    public List<SafeConsentView> history(@AuthenticationPrincipal Jwt jwt) {
         User user = currentUser(jwt);
-        return service.consentsFor(user.getId());
+        return service.consentsFor(user.getId()).stream()
+                .map(SafeConsentView::new)
+                .toList();
     }
 
     private User currentUser(Jwt jwt) {
@@ -102,13 +104,14 @@ public class PopiaConsentController {
                                       @NotBlank String purpose) {
     }
 
-    /* Keep Jackson happy: expose ids only, no PII beyond what the caller already owns. */
-    @SuppressWarnings("unused")
+    /* Never serialize the PopiaConsent entity: its User back-reference carries
+     * the email and password hash. Expose only the caller's own consent rows. */
     public record SafeConsentView(Long id, String consentType, String purpose,
-                                  String policyVersion, boolean active, Instant grantedAt, Instant withdrawnAt) {
+                                  String policyVersion, String status, boolean active,
+                                  Instant grantedAt, Instant withdrawnAt) {
         public SafeConsentView(PopiaConsent c) {
             this(c.getId(), c.getConsentType().name(), c.getPurpose(), c.getPolicyVersion(),
-                    c.isActive(), c.getGrantedAt(), c.getWithdrawnAt());
+                    c.getStatus().name(), c.isActive(), c.getGrantedAt(), c.getWithdrawnAt());
         }
     }
 }

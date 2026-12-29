@@ -13,5 +13,7 @@ public interface SecurityAuditEventRepository extends JpaRepository<SecurityAudi
 
     Page<SecurityAuditEvent> findByActorIdOrderByCreatedAtDesc(Long actorId, Pageable pageable);
 
+    List<SecurityAuditEvent> findByActorId(Long actorId);
+
     long countByEventTypeAndCreatedAtAfter(String eventType, Instant since);
 }

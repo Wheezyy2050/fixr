@@ -2,6 +2,7 @@ package io.reflectoring.demo.dispute;
 
 import io.reflectoring.demo.booking.Booking;
 import io.reflectoring.demo.job.Job;
+import io.reflectoring.demo.user.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,6 +14,8 @@ import java.util.Optional;
 public interface DisputeRepository extends JpaRepository<Dispute, Long> {
 
     Optional<Dispute> findByBookingId(Long bookingId);
+
+    List<Dispute> findByOpenedByOrResolvedBy(User openedBy, User resolvedBy);
 
     List<Dispute> findByBookingIdOrderByCreatedAtDesc(Long bookingId);
 
