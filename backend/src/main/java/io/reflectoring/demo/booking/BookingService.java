@@ -13,6 +13,7 @@ import io.reflectoring.demo.storage.FileStorageService;
 import io.reflectoring.demo.user.User;
 import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +36,7 @@ public class BookingService {
     private final FileStorageService storage;
     private final EntityManager entityManager;
     private final NotificationService notifications;
+    private final boolean tradeVerificationRequiredForJobs;
 
     /* Batch E9: best-effort transactional email (field-injected so existing
      * unit-test constructors keep compiling; null-safe callers below). */
@@ -44,15 +46,26 @@ public class BookingService {
     @Autowired(required = false)
     private SecurityAuditService audit;
 
+    @Autowired
     public BookingService(BookingRepository bookings, JobRepository jobs,
                           ProviderProfileRepository profiles, FileStorageService storage,
-                          EntityManager entityManager, NotificationService notifications) {
+                          EntityManager entityManager, NotificationService notifications,
+                          @Value("${fixr.verification.required-for-jobs:false}")
+                          boolean tradeVerificationRequiredForJobs) {
         this.bookings = bookings;
         this.jobs = jobs;
         this.profiles = profiles;
         this.storage = storage;
         this.entityManager = entityManager;
         this.notifications = notifications;
+        this.tradeVerificationRequiredForJobs = tradeVerificationRequiredForJobs;
+    }
+
+    /* Existing unit-test constructors keep compiling; enforcement off by default. */
+    public BookingService(BookingRepository bookings, JobRepository jobs,
+                          ProviderProfileRepository profiles, FileStorageService storage,
+                          EntityManager entityManager, NotificationService notifications) {
+        this(bookings, jobs, profiles, storage, entityManager, notifications, false);
     }
 
     @Transactional
@@ -909,22 +922,24 @@ public class BookingService {
     }
 
     /*
-     * High-risk trades (electrician, plumber, locksmith, mechanic) may only
-     * accept an open job or send a quote when that specific trade is VERIFIED
-     * and its licence is not expired. Unverified providers can still sign in,
-     * edit their profile, upload documents and browse open jobs.
+     * When enforcement is on (fixr.verification.required-for-jobs), high-risk
+     * trades (electrician, plumber, locksmith, mechanic) may only accept an
+     * open job or send a quote when that specific trade is VERIFIED and its
+     * licence is not expired. Off by default: a provider with a matching
+     * trade can accept and quote while unverified. Unverified providers can
+     * always sign in, edit their profile, upload documents and browse jobs.
      */
     private void requireTradeReady(ProviderProfile me, Trade trade) {
+        if (!tradeVerificationRequiredForJobs) return;
         if (!me.needsTradeVerification(trade)) return;
         String name = tradeName(trade);
         if (me.hasExpiredTradeVerification(trade)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Your " + name + " verification has expired. Renew it in Profile \u2192 Verification"
-                            + " before accepting jobs or sending quotes.");
+                    "Your " + name + " verification has expired. Renew your verification"
+                            + " before accepting this job or sending a quote.");
         }
         throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Complete " + name + " verification before accepting this job or sending a quote."
-                        + " Go to Profile \u2192 Verification to upload your documents.");
+                "Complete " + name + " verification before accepting this job or sending a quote.");
     }
 
     /* The customer sees this PIN on their job card and shares it once the work is done. */
